@@ -34,7 +34,7 @@ export function useChannelUploads(id: string, words = ''): ChannelUploads {
   // The views come with the uploads playlist: without it (signed out, or a failed read) that order is not offered.
   const viewless = !ready || (!full && pages?.problem != null);
   const sort = viewless && picked === 'views' ? 'newest' : picked;
-  const all = useMemo(() => channelVideos(data, pages?.items), [data, pages?.items]);
+  const all = useMemo(() => channelVideos(data, pages), [data, pages]);
   const shown = useMemo(() => sortVideos(matchVideos(all, words), sort), [all, words, sort]);
   const more = ready && (full ? pages.next !== null || !pages.loaded : pages?.problem == null);
   const total = data.info?.videos ?? null;

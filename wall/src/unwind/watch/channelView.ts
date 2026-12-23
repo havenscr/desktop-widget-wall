@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { YtUpload } from '../../music/youtube';
-import type { ChannelData, ChanVideo } from './channelBrowse';
+import { MAX_VIDEOS, type ChannelData, type ChanVideo, type VideoPages } from './channelBrowse';
 import { isMode, type ListMode } from './listViewStore';
 
 /** How a channel's videos are ordered and drawn, shared by the small card and the big panel, and kept apart from the list's own. */
@@ -77,14 +77,15 @@ const fromFeed = (u: YtUpload, known: ChannelData['known']): ChanVideo => ({ id:
 /**
  * A channel's own videos, newest first: the uploads playlist once its first page is in, else the feed's newest 15. The feed's
  * exact time of a video stays, so the ages do not change as the playlist takes over, and a video newer than all the playlist
- * knows (Rust keeps a page an hour) stays on top.
+ * knows (Rust keeps a page an hour) stays on top. One the playlist gives as private or removed never comes back from the feed.
  */
-export function channelVideos(data: ChannelData, uploads: ChanVideo[] | undefined): ChanVideo[] {
+export function channelVideos(data: ChannelData, pages: Pick<VideoPages, 'items' | 'gone'> | undefined): ChanVideo[] {
   const feed = data.feed.state === 'ok' ? data.feed.value.list : [];
-  if (!uploads?.length) return feed.map((u) => fromFeed(u, data.known));
+  const { items: uploads, gone } = pages ?? { items: [], gone: [] };
+  if (uploads.length + gone.length === 0) return feed.map((u) => fromFeed(u, data.known));
   const at = new Map(feed.map((u) => [u.id, u.at]));
-  const have = new Set(uploads.map((v) => v.id));
+  const have = new Set([...gone, ...uploads.map((v) => v.id)]);
   const first = feed.findIndex((u) => have.has(u.id));
   const newer = first > 0 ? feed.slice(0, first) : [];
-  return [...newer.map((u) => fromFeed(u, data.known)), ...uploads.map((v) => (at.has(v.id) ? { ...v, at: at.get(v.id)! } : v))];
+  return [...newer.map((u) => fromFeed(u, data.known)), ...uploads.map((v) => (at.has(v.id) ? { ...v, at: at.get(v.id)! } : v))].slice(0, MAX_VIDEOS);
 }

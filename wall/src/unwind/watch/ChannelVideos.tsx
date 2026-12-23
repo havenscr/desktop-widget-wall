@@ -1,7 +1,7 @@
-import { useEffect, type RefObject, type UIEvent } from 'react';
+import { useEffect, type RefObject } from 'react';
 import { useSignalStore } from '../../signals/store';
 import { useYoutubeStatus, youtubeReady } from '../ytmusic/status';
-import { compactCount, nearEnd, rowWords } from '../ytmusic/model';
+import { compactCount, MORE_AT_PX, rowWords, type YtProblem } from '../ytmusic/model';
 import { YtThumb } from '../ytmusic/YtParts';
 import { canRead, isCapped, MAX_VIDEOS, readVideos, type ChanVideo, type VideoPages } from './channelBrowse';
 import { nameTip } from './nameTip';
@@ -69,39 +69,41 @@ export function ChannelVideos({ videos, mode, ageOnly = false, playingId, onPlay
 }
 
 /**
- * Reads a list on: the next page as the last rows come near (or while the rows do not fill the box), and, with `all`, the rest
+ * Reads a list on: the next page as the last rows come near (looked at on a scroll, and again as each page lands: one that adds nothing to see brings no scroll), and, with `all`, the rest
  * of it one page after another (another order, or words to look for). It stops with the page that asked. Gives the box's scroll handler.
  */
-export function useReadOn(box: RefObject<HTMLElement | null>, id: string, listId: string | null, pages: VideoPages | undefined, all: boolean, on = true): (e: UIEvent<HTMLElement>) => void {
+export function useReadOn(box: RefObject<HTMLElement | null>, id: string, listId: string | null, pages: VideoPages | undefined, all: boolean, on = true): () => void {
   const ready = useYoutubeStatus(youtubeReady);
   const more = on && ready && listId !== null && !!pages?.loaded && pages.next !== null && canRead(pages);
+  const readNear = () => {
+    const el = box.current;
+    if (more && listId && el && el.clientHeight > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - MORE_AT_PX) void readVideos(id, listId);
+  };
   useEffect(() => {
     if (!more || !listId) return;
     if (all) return void readVideos(id, listId);
     const el = box.current;
     if (!el) return;
-    const fill = () => {
-      if (el.clientHeight > 0 && el.scrollHeight <= el.clientHeight) void readVideos(id, listId);
-    };
-    fill();
+    readNear();
     if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(fill);
+    const ro = new ResizeObserver(readNear);
     ro.observe(el);
     return () => ro.disconnect();
   }, [more, all, id, listId, pages?.pages, box]);
-  return (e) => {
-    if (more && listId && nearEnd(e)) void readVideos(id, listId);
-  };
+  return readNear;
 }
 
-/** The line over the videos while an order or words cover less than everything: how far the read is, or that it stops at 500. */
-export function coverLine(pages: VideoPages | undefined, wanted: boolean, total: number | null, first = false): string | null {
+/** " of 340": the whole a read is part of, never less than what is known and never more than is read of a list. */
+const ofTotal = (total: number | null, known: number): string => (total === null ? '' : ` of ${Math.min(MAX_VIDEOS, Math.max(total, known)).toLocaleString('en-US')}`);
+
+/** The line over the videos while an order or words cover less than everything: how far the read is, or that it stops at 500. `known` is how many videos there are to show. */
+export function coverLine(pages: VideoPages | undefined, wanted: boolean, known: number, total: number | null, first = false): string | null {
   if (!wanted || !pages?.loaded) return null;
   if (isCapped(pages)) return `Of the ${first ? 'first' : 'newest'} ${MAX_VIDEOS}`;
   // Once a longer list is whole the line stays, so the videos under it do not jump.
-  if (pages.next === null) return pages.pages > 1 ? `All ${pages.items.length} videos` : null;
-  const to = total === null ? '' : ` of ${Math.min(MAX_VIDEOS, total).toLocaleString('en-US')}`;
-  return pages.problem ? `Only ${pages.items.length}${to} read` : `Reading ${pages.items.length}${to}`;
+  if (pages.next === null) return pages.pages > 1 ? `All ${known} videos` : null;
+  const read = `${known}${ofTotal(total, known)}`;
+  return pages.problem ? `Only ${read} read` : `Reading ${read}`;
 }
 
 /**
@@ -116,7 +118,7 @@ export function matchLine(found: number, known: number, pages: VideoPages | unde
   if (pages?.loaded && pages.next === null) return known === 1 ? (found === 0 ? 'No match in 1 video' : '1 of 1 video') : whole(`all ${known} videos`);
   const got = found === 0 ? 'No match' : `${found} found`;
   if (pages?.loaded) {
-    const read = `${pages.items.length}${total === null ? '' : ` of ${Math.min(MAX_VIDEOS, total).toLocaleString('en-US')}`}`;
+    const read = `${known}${ofTotal(total, known)}`;
     return pages.problem ? `${got}, only ${read} read` : `${got}${found === 0 ? ' yet' : ''}, reading ${read}`;
   }
   // Only the feed's newest are known: the uploads are on their way, or cannot be read.
@@ -124,9 +126,12 @@ export function matchLine(found: number, known: number, pages: VideoPages | unde
   return whole(known === 1 ? 'the newest video' : `the newest ${known}`);
 }
 
-/** The end of the list after a page that failed: what is shown stays, and Retry asks for that page again. */
+/** Problems that asking again does not help: the sign-in and the setup are Tools' to mend, and a list that is gone is gone. */
+const NO_RETRY: readonly YtProblem[] = ['needsSignIn', 'notsetup', 'gone'];
+
+/** The end of the list after a page that failed, the first one too (the feed's videos show then): what is shown stays, and Retry asks for that page again. */
 export function MoreFailed({ id, listId, pages }: { id: string; listId: string; pages: VideoPages | undefined }) {
-  if (!pages?.problem || pages.items.length === 0) return null;
+  if (!pages?.problem || NO_RETRY.includes(pages.problem)) return null;
   return (
     <div className="yt-state wcp-end" role="status">
       <span>Could not read more videos.</span>

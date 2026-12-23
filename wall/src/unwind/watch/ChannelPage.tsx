@@ -34,6 +34,14 @@ export function playUpload(channelId: string, v: ChanVideo): void {
   useWatchStore.getState().playPinned({ kind: 'video', id: v.id }, v.title);
 }
 
+/** Escape on the channel's page, or on its controls in the card's head: back the way it came, unless a menu is open (it closes first). */
+export function escapeChannel(e: KeyboardEvent): void {
+  if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.w-pop, .u-lib-menu')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  closeChannelPage();
+}
+
 /**
  * A channel's page inside the Watch card, opened from a found channel's chevron, a channel name on a found video, or the
  * now-playing channel line. One head row holds Back, the channel's face, name and counts, and Follow; then two tabs, with the
@@ -41,17 +49,17 @@ export function playUpload(channelId: string, v: ChanVideo): void {
  * channel put up, 50 at a time as it scrolls. Playlists is one signed-in read. The view switch and the button to the big panel
  * are the card head's. A tap on a tile plays it on the wall. Back and Escape go back the way the page came.
  */
-export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /** A songs page shows over it: it stays drawn, hidden. */ covered?: boolean }) {
+export function ChannelPage({ page, covered = false, behind = false }: { page: ChannelPageRef; /** A songs page shows over it: it stays drawn, hidden. */ covered?: boolean; /** The Library is open over the card: this page reads nothing on until it is in front again. */ behind?: boolean }) {
   const { id } = page;
   const tab = page.tab ?? 'uploads';
-  const { data, ready, listId, pages, sort, sorts, shown, wantsAll, count } = useChannelUploads(id);
+  const { data, ready, listId, pages, sort, sorts, all, shown, wantsAll, count } = useChannelUploads(id);
   const { info, feed, lists } = data;
   const mode = useChannelView((s) => s.mode);
   const playingVideo = useWatchStore((s) => (s.playing?.kind === 'video' ? s.playing.id : null));
   const [refused, setRefused] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  const onScroll = useReadOn(scroll, id, listId, pages, wantsAll, tab === 'uploads');
+  const onScroll = useReadOn(scroll, id, listId, pages, wantsAll, tab === 'uploads' && !behind);
   // The page takes the focus as it opens (from the card's chevron, a video's channel name or the now-playing line), so Escape and Tab start here.
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
@@ -69,13 +77,6 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
   const facts = info ? pageFacts(info) : '';
   const backTo = page.from === 'results' ? 'Back to the search results' : 'Back to the watch list. The video keeps playing.';
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.w-pop, .u-lib-menu')) {
-      e.preventDefault();
-      e.stopPropagation();
-      closeChannelPage();
-    }
-  };
   const tabKey = (ev: KeyboardEvent) => {
     const i = TABS.indexOf(tab);
     const to = ev.key === 'ArrowRight' ? (i + 1) % TABS.length : ev.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length : ev.key === 'Home' ? 0 : ev.key === 'End' ? TABS.length - 1 : -1;
@@ -93,7 +94,7 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
     );
   };
 
-  const line = tab === 'uploads' ? coverLine(pages, wantsAll, info?.videos ?? null) : null;
+  const line = tab === 'uploads' ? coverLine(pages, wantsAll, all.length, info?.videos ?? null) : null;
   let panel;
   if (tab === 'uploads') {
     if (shown.length > 0)
@@ -113,7 +114,7 @@ export function ChannelPage({ page, covered = false }: { page: ChannelPageRef; /
   else panel = <ChannelLists items={lists.value.items} mode={mode} root={root} scroll={scroll} />;
 
   return (
-    <div ref={root} hidden={covered} className="ws wcp" role="region" aria-label={`Channel ${name}`} tabIndex={-1} onKeyDown={onKeyDown}>
+    <div ref={root} hidden={covered} className="ws wcp" role="region" aria-label={`Channel ${name}`} tabIndex={-1} onKeyDown={escapeChannel}>
       <div className="wcp-head">
         <button type="button" className="wcp-back" aria-label={backTo} {...tip(backTo, { beside: '.w-card, .lib' })} onClick={closeChannelPage}>
           <IconChevronLeft size={20} stroke={2.4} aria-hidden="true" />

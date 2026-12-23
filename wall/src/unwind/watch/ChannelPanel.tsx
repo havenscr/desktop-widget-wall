@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { IconBrandYoutube, IconChevronLeft, IconPlus } from '@tabler/icons-react';
 import { useSignalStore } from '../../signals/store';
 import { tip } from '../../ui/HoverTip';
@@ -18,7 +18,7 @@ import type { SavedItem } from './saved';
 import { closeChannelPage, isLinkText, type ChannelPageRef } from './searchStore';
 import { SortChip } from './SortChip';
 import { useWatchStore } from './store';
-import type { useSearchBox } from './useSearchBox';
+import { useSearchBox } from './useSearchBox';
 import { useChannelUploads } from './useChannelUploads';
 import { FollowButton, channelFacts } from './WatchSearch';
 
@@ -27,7 +27,7 @@ import { FollowButton, channelFacts } from './WatchSearch';
  * channel (Back in place of the title, words that narrow its videos, the channel's order and view), its left side holds the
  * channel and its playlists, and the videos of the part picked fill the rest. Escape empties the box, then leaves the channel.
  */
-export function ChannelPanel({ page, covered, under, host, box }: { page: ChannelPageRef; /** A songs page shows over it. */ covered: boolean; /** What Back goes to. */ under: 'Library' | 'Results'; host: HTMLElement | null; /** The Library's own box: a pasted link is saved through it, and what it says shows here. */ box: ReturnType<typeof useSearchBox> }) {
+export function ChannelPanel({ page, covered, under, host, clear }: { page: ChannelPageRef; /** A songs page shows over it. */ covered: boolean; /** What Back goes to. */ under: 'Library' | 'Results'; host: HTMLElement | null; /** Empties the box and says whether it held anything: Escape does that first, wherever in the panel the focus is. */ clear: RefObject<(() => boolean) | null> }) {
   const { id } = page;
   const [text, setText] = useState('');
   const words = isLinkText(text) ? '' : text.trim();
@@ -47,6 +47,14 @@ export function ChannelPanel({ page, covered, under, host, box }: { page: Channe
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  // A pasted link is saved to the list from here, and the channel stays open. Its row belongs to the Library under this: no name field opens there.
+  const box = useSearchBox({ setText, toField: () => field.current?.focus(), onSaved: () => undefined, stay: true });
+  useImperativeHandle(clear, () => () => {
+    if (!text) return false;
+    setText('');
+    field.current?.focus();
+    return true;
+  });
 
   const listId = list?.id ?? own.listId;
   const pages = list ? data.videos[list.id] : own.pages;
@@ -75,15 +83,7 @@ export function ChannelPanel({ page, covered, under, host, box }: { page: Channe
   // The count of videos is on its own row under this.
   const facts = info ? channelFacts({ subscribers: info.subscribers, videos: null }).replace(/^Channel( · )?/, '') : '';
   const total = list ? list.count : (info?.videos ?? null);
-  const line = words ? matchLine(shown.length, all.length, pages, total, { first: list !== null, reading: ready }) : coverLine(pages, wantsAll, total, list !== null);
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    // A menu that used Escape already marked it. With an empty box the Library's own handler leaves the channel.
-    if (e.key !== 'Escape' || e.defaultPrevented || !text) return;
-    e.preventDefault();
-    setText('');
-    field.current?.focus();
-  };
+  const line = words ? matchLine(shown.length, all.length, pages, total, { first: list !== null, reading: ready }) : coverLine(pages, wantsAll, all.length, total, list !== null);
 
   let videos: ReactNode;
   if (shown.length > 0)
@@ -107,7 +107,7 @@ export function ChannelPanel({ page, covered, under, host, box }: { page: Channe
 
   const backTip = under === 'Results' ? 'Back to the search results' : 'Back to the library';
   return (
-    <div className="chp" hidden={covered} role="region" aria-label={`Channel ${name}`} onKeyDown={onKeyDown}>
+    <div className="chp" hidden={covered} role="region" aria-label={`Channel ${name}`}>
       <button type="button" className="chp-back" aria-label={backTip} {...tip(backTip)} onClick={closeChannelPage}>
         <IconChevronLeft size={20} stroke={2.4} aria-hidden="true" />
         {under}

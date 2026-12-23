@@ -122,6 +122,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
   const [from, setFrom] = useState(0);
   const field = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLUListElement>(null);
+  const clearChannel = useRef<(() => boolean) | null>(null);
   const wheelAcc = useRef({ sum: 0, at: -1e9, locked: false, dir: 0 });
   // The page behind is dimmed and inert, a press on the scrim closes the panel, and window Escape listeners step aside (see DrawerScrim).
   useBehindDrawer(panelRef, onClose, 'opener');
@@ -226,7 +227,10 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       e.preventDefault();
       if (history) toField();
       else if (songs) closeSongs();
-      else if (page) closeChannelPage();
+      else if (page) {
+        // The words in the channel's box go first.
+        if (!clearChannel.current?.()) closeChannelPage();
+      }
       else onClose();
       return;
     }
@@ -608,7 +612,7 @@ export function WatchLibrary({ onClose }: { onClose: () => void }) {
       {tagSheet && panel ? (
         <TagEditor host={panel} near={panel} back={() => (tagSheet.from ? rowOr(tagSheet.from) : panel.querySelector<HTMLElement>('.w-sortchip'))} onClose={() => setTagSheet(null)} />
       ) : null}
-      {page ? <ChannelPanel key={page.id} page={page} covered={songs !== null} under={results ? 'Results' : 'Library'} host={panel} box={box} /> : null}
+      {page ? <ChannelPanel key={page.id} page={page} covered={songs !== null} under={results ? 'Results' : 'Library'} host={panel} clear={clearChannel} /> : null}
       {songs ? <SongsPage key={`${songs.kind}:${songs.id}`} page={songs} /> : null}
       {menu && menuItem && panel ? <AddMenu video={savedVideo(menuItem)} anchor={menu.anchor} host={panel} onClose={() => setMenu(null)} /> : null}
     </div>,

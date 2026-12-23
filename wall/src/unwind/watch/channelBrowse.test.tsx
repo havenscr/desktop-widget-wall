@@ -4,9 +4,9 @@ import { mocks } from '../../bridge/tauri';
 import { useSignalStore } from '../../signals/store';
 import { useToolsStore } from '../../tools/store';
 import { HoverTipLayer, resetTip } from '../../ui/HoverTip';
-import { resetYoutubeStatus } from '../ytmusic/status';
-import { MAX_VIDEOS, resetChannelBrowse, uploadsList, useChannelBrowse, type ChanVideo, type VideoPages } from './channelBrowse';
-import { matchLine } from './ChannelVideos';
+import { readYoutubeStatus, resetYoutubeStatus } from '../ytmusic/status';
+import { MAX_VIDEOS, resetChannelBrowse, uploadsList, useChannelBrowse, type ChannelData, type ChanVideo, type VideoPages } from './channelBrowse';
+import { coverLine, matchLine } from './ChannelVideos';
 import { resetChannelOf } from './channelOf';
 import { CHANNEL_VIEW_KEY, channelVideos, matchVideos, parseChannelView, resetChannelView, sortVideos } from './channelView';
 import { resetListView, useListView } from './listViewStore';
@@ -60,12 +60,12 @@ const type = async (text: string) => {
   await act(async () => void fireEvent.change(box(), { target: { value: text } }));
   await flush();
 };
-/** Scroll to `left` px over the foot of a list 4000 px long. */
+/** Scroll to `left` px over the foot of a list of rows of 80 px. */
 const scrollTo = async (sel: string, left: number) => {
   const el = $(sel)!;
-  Object.defineProperty(el, 'scrollHeight', { value: 4000, configurable: true });
+  Object.defineProperty(el, 'scrollHeight', { get: () => el.querySelectorAll('.wcp-item').length * 80, configurable: true });
   Object.defineProperty(el, 'clientHeight', { value: 400, configurable: true });
-  el.scrollTop = 3600 - left;
+  el.scrollTop = el.scrollHeight - 400 - left;
   await act(async () => void fireEvent.scroll(el));
   await flush();
 };
@@ -194,14 +194,75 @@ describe('1 and 2: everything the channel put up, and honest counts', () => {
     expect($('.wcp-end')).toBeNull();
   });
 
-  it('a failed uploads read and a wall that is signed out both leave the feed with no broken control', async () => {
+  it('a first page that fails leaves the feed, and Retry under it brings the older videos', async () => {
+    let bad = true;
     onItems = () => {
-      throw new Error('down');
+      if (bad) throw new Error('down');
+      return null;
+    };
+    await openCard();
+    expect(texts('.wcp-title')).toHaveLength(15);
+    expect($('#wcp-tab-uploads')!.textContent).toBe('Uploads 15');
+    bad = false;
+    await click($('.wcp-end button'));
+    expect(texts('.wcp-title')).toHaveLength(50);
+    expect($('.wcp-end')).toBeNull();
+  });
+
+  it('offers no Retry where it cannot help: a sign-in that ended, and a wall that is signed out', async () => {
+    onItems = () => {
+      signedIn = false;
+      throw new Error('sign in again');
     };
     await openCard();
     expect(texts('.wcp-title')).toHaveLength(15);
     expect($('.wcp-end, .yt-state')).toBeNull();
-    expect($('#wcp-tab-uploads')!.textContent).toBe('Uploads 15');
+  });
+
+  it('reads on by itself when a page at the foot of the list adds nothing to see', async () => {
+    total = 200;
+    onItems = (l, start) => (start === 50 ? { items: Array.from({ length: 50 }, (_, i) => row(50 + i, { playable: 'private' })), next: 'p100' } : pageOf(l, start));
+    await openCard();
+    await scrollTo('.wcp-scroll', 10);
+    expect(uploadsReads().map((r) => r.token)).toEqual([null, 'p50', 'p100']);
+    expect(texts('.wcp-title')).toHaveLength(100);
+  });
+
+  it('a private video the feed still names stays out, also when a whole page is private', async () => {
+    onItems = (l, start) => (start === 0 ? { ...pageOf(l, 0), items: [row(0, { playable: 'private' }), row(1), row(2)] } : null);
+    await openCard();
+    expect(texts('.wcp-title')).toEqual(['Video 1', 'Video 2']);
+    cleanup();
+    closeWatchSearch();
+    resetChannelBrowse();
+    onItems = () => ({ items: Array.from({ length: 50 }, (_, i) => row(i, { playable: 'removed' })), next: null });
+    await openCard();
+    expect(texts('.wcp-title')).toEqual([]);
+  });
+
+  it('a dead page token: what is shown stays with its line, then Retry puts the list read afresh in its place, in order', async () => {
+    total = 340;
+    let dead = true;
+    let answer: (v: unknown) => void = () => undefined;
+    onItems = (_l, start) => {
+      if (start === 200 && dead) throw new Error('invalid');
+      return start === 0 && !dead ? new Promise((r) => (answer = r)) : null;
+    };
+    await openCard();
+    await pickSort('.wcp', 'Oldest');
+    await flush(20);
+    expect($('.wcp-line')!.textContent).toBe('Only 200 of 340 read');
+    dead = false;
+    await click($('.wcp-end button'));
+    expect(uploadsReads().at(-1)!.token).toBeNull();
+    expect(texts('.wcp-title')).toHaveLength(200);
+    expect($('.wcp-line')!.textContent).toBe('Reading 200 of 340');
+    await pickSort('.wcp', 'Newest');
+    // A video went up meanwhile, and Video 20 is gone.
+    const first = pageOf(uploadsList(CH), 0);
+    await act(async () => answer({ ...first, items: [row(900), ...first.items.filter((v) => v.id !== vid(20))] }));
+    await flush();
+    expect(texts('.wcp-title')).toEqual(['Video 900', ...Array.from({ length: 50 }, (_, i) => `Video ${i}`).filter((t) => t !== 'Video 20')]);
   });
 
   it('counts the channel\u2019s own total while more can load, and what shows when signed out', async () => {
@@ -216,6 +277,69 @@ describe('1 and 2: everything the channel put up, and honest counts', () => {
     await openCard();
     expect($('#wcp-tab-uploads')!.textContent).toBe('Uploads 15');
     expect(reads).toEqual([]);
+  });
+});
+
+describe('signing out and in with a channel open', () => {
+  const sign = async (to: boolean) => {
+    signedIn = to;
+    await act(async () => void (await readYoutubeStatus()));
+    await flush();
+  };
+
+  it('signing out drops what the sign-in read and keeps the feed; signing in reads it all afresh', async () => {
+    await openPanel();
+    await click(rail('Harbor nights'));
+    await sign(false);
+    expect(texts('.w-card .wcp-title')).toHaveLength(15);
+    expect(useChannelBrowse.getState().channels[CH]).toMatchObject({ videos: {}, lists: { state: 'loading' } });
+    total = 30;
+    await sign(true);
+    expect(uploadsReads()).toHaveLength(2);
+    expect(lists).toHaveBeenCalledTimes(2);
+    expect(reads.filter((r) => r.list === LIST)).toHaveLength(2);
+    expect(texts('.w-card .wcp-title')).toHaveLength(30);
+  });
+
+  it('an answer still out at the sign-out goes nowhere, also after a new sign-in', async () => {
+    const answers: ((v: unknown) => void)[] = [];
+    onItems = () => new Promise((r) => answers.push(r));
+    await openCard();
+    await sign(false);
+    await sign(true);
+    expect(answers).toHaveLength(2);
+    await act(async () => answers[0]!({ items: [row(900)], next: null }));
+    await flush();
+    expect(texts('.wcp-title')).toHaveLength(15);
+    await act(async () => answers[1]!(pageOf(uploadsList(CH), 0)));
+    await flush();
+    expect(texts('.wcp-title')).toHaveLength(50);
+  });
+
+  it('uploads that failed for want of a sign-in are read once it is back', async () => {
+    onItems = () => {
+      if (uploadsReads().length > 1) return null;
+      signedIn = false;
+      throw new Error('sign in again');
+    };
+    await openCard();
+    expect(texts('.wcp-title')).toHaveLength(15);
+    await sign(true);
+    expect(texts('.wcp-title')).toHaveLength(50);
+  });
+
+  it('asks whether YouTube is signed in once as Tools closes', async () => {
+    signedIn = false;
+    await openCard();
+    const status = vi.fn(() => ({ setup: true, signedIn: true, reason: null, searchesLeft: 19 }));
+    mocks.set('wall2_youtube_status', status as never);
+    act(() => useToolsStore.setState({ open: true }));
+    await flush();
+    expect(status).not.toHaveBeenCalled();
+    act(() => useToolsStore.setState({ open: false }));
+    await flush();
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(texts('.wcp-title')).toHaveLength(50);
   });
 });
 
@@ -341,6 +465,26 @@ describe('6, 7 and 8: one read for both places, and the way there and back', () 
     expect($('.wcp-scroll')!.scrollTop).toBe(120);
     expect(document.activeElement).toBe($('.w-card .w-openlib'));
     expect([reads.length, feeds.mock.calls.length, info.mock.calls.length, lists.mock.calls.length]).toEqual(before);
+  });
+
+  it('under the Library the card reads nothing on, and goes on once it is in front again', async () => {
+    await openPanel();
+    await click(rail('Ferry rides'));
+    await pickSort('.chp', 'Oldest');
+    await flush(20);
+    expect(uploadsReads()).toHaveLength(1);
+    await click($('.chp-back'));
+    await flush(20);
+    expect(uploadsReads()).toHaveLength(1);
+    await click($('.lib-close'));
+    await flush(20);
+    expect(uploadsReads()).toHaveLength(3);
+  });
+
+  it.each(['.w-modecell', '.w-openlib'])('Escape on the card head (%s) leaves the channel', async (control) => {
+    await openCard();
+    await key($(`.w-card .u-card-head ${control}`)!, 'Escape');
+    expect(card()).toBeNull();
   });
 
   it('from the Playlists tab it opens on the first playlist', async () => {
@@ -498,6 +642,47 @@ describe('9, 10 and 13: the panel\u2019s bar, its search, and Escape', () => {
     expect(card()).not.toBeNull();
   });
 
+  it.each(['.lib', '.lib-close'])('Escape clears the words first with the focus on %s too', async (at) => {
+    await openPanel();
+    await type('video 1');
+    await key($(at)!, 'Escape');
+    expect(box().value).toBe('');
+    expect(document.activeElement).toBe(box());
+    expect(panel()).not.toBeNull();
+    await key($(at)!, 'Escape');
+    expect(panel()).toBeNull();
+    expect($('.lib')).not.toBeNull();
+  });
+
+  const enter = async (text: string) => {
+    await type(text);
+    await act(async () => void fireEvent.submit($('.chp .lib-field')!));
+    await flush();
+  };
+  const savedIds = () => useWatchStore.getState().saved.map((i) => i.id);
+
+  it('a link saved from the channel\u2019s box leaves the channel open in both places, and the offer gives the focus back to that box', async () => {
+    await openPanel();
+    await enter(`https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=${LIST}`);
+    expect(savedIds()).toContain('dQw4w9WgXcQ');
+    expect(panel()).not.toBeNull();
+    expect(card()).not.toBeNull();
+    expect(box().value).toBe('');
+    await click($('.chp .w-offer button'));
+    expect(savedIds()).toContain(LIST);
+    expect(document.activeElement).toBe(box());
+  });
+
+  it('so does an @name', async () => {
+    mocks.set('wall2_youtube_channel_resolve', () => ({ id: CH_B, title: 'Ferry radio', pic: null }));
+    await openPanel();
+    await enter('youtube.com/@ferryradio');
+    expect(savedIds()).toContain(CH_B);
+    expect(panel()).not.toBeNull();
+    expect(card()).not.toBeNull();
+    expect(box().value).toBe('');
+  });
+
   it('leaving puts the Library\u2019s own words back', async () => {
     render(<WatchCard />);
     await flush();
@@ -564,7 +749,29 @@ describe('11 and 12: the left side', () => {
   });
 });
 
-it('the feed and the uploads playlist make one list: the feed\u2019s hour, the playlist\u2019s figures', () => {
-  const feedOnly = channelVideos({ info: null, feed: { state: 'ok', value: { name: 'x', list: [{ id: vid(1), title: 'One', at: 500 }] } }, known: { [vid(1)]: { seconds: 9 } }, lists: { state: 'loading' }, videos: {} }, undefined);
-  expect(feedOnly).toMatchObject([{ id: vid(1), at: 500, seconds: 9, views: null }]);
+describe('the feed and the uploads playlist make one list', () => {
+  const up = (n: number): ChanVideo => ({ id: vid(n), title: `Video ${n}`, at: 1000 - n, seconds: 60, views: 7, off: null });
+  const withFeed = (...ns: number[]): ChannelData => ({ info: null, feed: { state: 'ok', value: { name: 'x', list: ns.map((n) => ({ id: vid(n), title: `Feed ${n}`, at: 5000 - n })) } }, known: { [vid(0)]: { seconds: 9 } }, lists: { state: 'loading' }, videos: {} });
+
+  it('the feed\u2019s hour, the playlist\u2019s figures, each video once, and a newer one of the feed on top', () => {
+    const all = channelVideos(withFeed(0, 1, 2), { items: [up(1), up(2), up(3)], gone: [] });
+    expect(all.map((v) => [v.id, v.at, v.seconds, v.views])).toEqual([
+      [vid(0), 5000, 9, null],
+      [vid(1), 4999, 60, 7],
+      [vid(2), 4998, 60, 7],
+      [vid(3), 997, 60, 7],
+    ]);
+  });
+
+  it('is never longer than 500, and the lines count the list that shows', () => {
+    const full = Array.from({ length: 500 }, (_, i) => up(i + 1));
+    const all = channelVideos(withFeed(0, 1), { items: full, gone: [] });
+    expect(all).toHaveLength(500);
+    expect(all[0]!.id).toBe(vid(0));
+    const whole = (more: Partial<VideoPages>): VideoPages => ({ items: full.slice(0, 60), gone: [], next: null, pages: 2, loaded: true, loading: false, problem: null, restart: false, ...more });
+    const known = channelVideos(withFeed(0, 1), whole({})).length;
+    expect(coverLine(whole({}), true, known, 60)).toBe('All 61 videos');
+    expect(coverLine(whole({ next: 'p' }), true, known, 340)).toBe('Reading 61 of 340');
+    expect(matchLine(3, known, whole({ next: 'p', problem: 'down' }), 340)).toBe('3 found, only 61 of 340 read');
+  });
 });

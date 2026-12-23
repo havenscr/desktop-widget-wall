@@ -79,7 +79,8 @@ shared place, so going wide and back reads nothing twice.
 **The reads.** `channelBrowse.ts` holds what was read for each channel. The feed's newest 15 show at once. Signed in, the channel's
 uploads playlist then takes over in the same places, and its next page is read only when the last rows come near. A page costs
 2 quota units, so nothing is read ahead, and reading stops at the newest 500. Private and removed videos are left out. A page that
-fails keeps what is on show and puts a Retry at the end. Signed out, or when the uploads cannot be read, the page keeps the feed's 15.
+fails keeps what is on show and puts a Retry at the end, the first page too, under the feed's 15. Signed out the page keeps the feed's
+15. Signing out drops what the sign-in read, and signing in reads it afresh; the sign-in is asked for once as Tools closes.
 
 **The order and the view.** Newest, Oldest, Most watched and Longest; list, small or large pictures. The card and the panel share
 both, saved under `wall2-watch-channel-view` (`channelView.ts`), apart from the list's own. Any order but Newest needs the rest of
@@ -89,10 +90,10 @@ is not offered.
 
 **The card.** The view switch and the expand button stand where they do on the list; the order stands at the end of the tabs. Expand
 opens the panel on the same channel, tab, order and view, and closing the panel leaves the card where it was. The card and the panel
-keep their pages apart (`page` and `libPage` in `searchStore.ts`).
+keep their pages apart (`page` and `libPage` in `searchStore.ts`), and under the open panel the card reads nothing on.
 
 **The panel.** Back names where it goes ("Library" or "Results"). The box searches this channel's videos only, by name: typing
-narrows them and starts reading the rest, Enter sends nothing to YouTube, and a pasted link is saved as in the Library. While there
+narrows them and starts reading the rest, Enter sends nothing to YouTube, and a pasted link is saved to the list with the channel left open. While there
 are words, the line above the videos leads with the matches ("26 of all 338 videos", "4 found, reading 150 of 340"). The left side
 has the channel, its video count and its playlists. A picked playlist shows its videos in the same views, with Play all and the menu
 to save or pin it above them.

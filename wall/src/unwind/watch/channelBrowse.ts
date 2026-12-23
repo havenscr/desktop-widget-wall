@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
+import { useToolsStore } from '../../tools/store';
 import { youtube, type YtChannel, type YtPlaylist, type YtUpload, type YtVideo } from '../../music/youtube';
 import { ytProblem, type YtProblem } from '../ytmusic/model';
 import { readYoutubeStatus, useYoutubeStatus, youtubeReady } from '../ytmusic/status';
@@ -40,11 +41,15 @@ export interface ChanVideo {
 /** A playlist read page by page. */
 export interface VideoPages {
   items: ChanVideo[];
+  /** The ids YouTube gave as private or removed: the feed may still name them, and they do not show. */
+  gone: string[];
   next: string | null;
   pages: number;
   loading: boolean;
   loaded: boolean;
   problem: YtProblem | null;
+  /** The token of the next page is dead: the next read starts from the first page, and what it brings takes the place of all this. */
+  restart: boolean;
 }
 
 export interface ChannelData {
@@ -57,7 +62,7 @@ export interface ChannelData {
   videos: Record<string, VideoPages>;
 }
 
-const noPages = (): VideoPages => ({ items: [], next: null, pages: 0, loading: false, loaded: false, problem: null });
+const noPages = (): VideoPages => ({ items: [], gone: [], next: null, pages: 0, loading: false, loaded: false, problem: null, restart: false });
 const NO_PAGES = noPages();
 const blank = (): ChannelData => ({ info: null, feed: { state: 'loading' }, known: {}, lists: { state: 'loading' }, videos: {} });
 const BLANK = blank();
@@ -80,10 +85,15 @@ const dayAt = (day: unknown): number | null => {
   return Number.isFinite(t) ? t / 1000 : null;
 };
 
+const isGone = (v: Partial<YtVideo>): boolean => v.playable === 'private' || v.playable === 'removed';
+const rowsOf = (items: unknown): Partial<YtVideo>[] => (Array.isArray(items) ? (items as Partial<YtVideo>[]) : []);
+/** The ids of a page that are private or removed. */
+const goneIds = (items: unknown): string[] => rowsOf(items).flatMap((v) => (v && validId('video', v.id) && isGone(v) ? [v.id] : []));
+
 /** The videos of a page that may show: a real id, not private and not removed. */
 export function keepVideos(items: unknown): ChanVideo[] {
-  return (Array.isArray(items) ? (items as Partial<YtVideo>[]) : []).flatMap((v) => {
-    if (!v || !validId('video', v.id) || v.playable === 'private' || v.playable === 'removed') return [];
+  return rowsOf(items).flatMap((v) => {
+    if (!v || !validId('video', v.id) || isGone(v)) return [];
     return [{ id: v.id, title: cleanText(v.title, 200) || 'Untitled', at: dayAt(v.published), seconds: num(v.seconds) || null, views: num(v.views), off: v.playable === 'embed' || v.playable === 'region' ? v.playable : null }];
   });
 }
@@ -113,6 +123,13 @@ const still = (id: string) => {
   return () => mine !== undefined && turns.get(id) === mine;
 };
 
+/** Which sign-in the signed-in reads of a channel belong to. Gone with a sign-out or with the channel, so an answer still out then goes nowhere. */
+const signed = new Map<string, number>();
+const stillSigned = (id: string) => {
+  const mine = signed.get(id);
+  return () => mine !== undefined && signed.get(id) === mine;
+};
+
 /** Read the feed: a busy answer (one feed read at a time) is asked once more. */
 export function readFeed(id: string, again = true): void {
   const here = still(id);
@@ -133,7 +150,7 @@ export function readFeed(id: string, again = true): void {
 }
 
 function readInfo(id: string): void {
-  const here = still(id);
+  const here = stillSigned(id);
   youtube.channelInfo(id).then(
     (c) => {
       const kept = keepMixed({ channel: c }).channel;
@@ -144,7 +161,7 @@ function readInfo(id: string): void {
 }
 
 export function readLists(id: string): void {
-  const here = still(id);
+  const here = stillSigned(id);
   patch(id, () => ({ lists: { state: 'loading' } }));
   youtube.channelPlaylists(id).then(
     (answer) => here() && patch(id, () => ({ lists: { state: 'ok', value: keepLists(answer) } })),
@@ -161,26 +178,39 @@ export const isCapped = (p: VideoPages): boolean => p.next !== null && p.pages >
 export async function readVideos(id: string, listId: string, retry = false): Promise<void> {
   const cur = get(id)?.videos[listId] ?? NO_PAGES;
   if (!get(id) || !canRead(retry ? { ...cur, problem: null } : cur)) return;
-  const here = still(id);
+  const here = stillSigned(id);
+  // What is shown stays until the answer is in, also when that answer starts the list again.
+  const from = cur.restart ? NO_PAGES : cur;
   const put = (change: Partial<VideoPages>) => patch(id, (c) => ({ videos: { ...c.videos, [listId]: { ...(c.videos[listId] ?? NO_PAGES), ...change } } }));
   put({ loading: true, problem: null });
   try {
-    const page = await youtube.items(listId, cur.next);
+    const page = await youtube.items(listId, from.next);
     if (!here()) return;
-    const have = new Set(cur.items.map((v) => v.id));
+    const have = new Set(from.items.map((v) => v.id));
     const more = keepVideos(page?.items).filter((v) => !have.has(v.id) && have.add(v.id));
-    put({ items: [...cur.items, ...more].slice(0, MAX_VIDEOS), next: typeof page?.next === 'string' && page.next ? page.next : null, pages: cur.pages + 1, loading: false, loaded: true });
+    put({ items: [...from.items, ...more].slice(0, MAX_VIDEOS), gone: [...from.gone, ...goneIds(page?.items)], next: typeof page?.next === 'string' && page.next ? page.next : null, pages: from.pages + 1, loading: false, loaded: true, restart: false });
   } catch (e) {
     if (!here()) return;
     const problem = ytProblem(e);
-    // `invalid` on a later page means its token is dead: Retry starts from the first page again, and what is shown stays.
-    put({ loading: false, problem, ...(problem === 'invalid' && cur.next ? { next: null, pages: 0, loaded: false } : {}) });
+    // `invalid` on a later page means its token is dead: Retry starts from the first page again.
+    put({ loading: false, problem, ...(problem === 'invalid' && from.next ? { restart: true } : {}) });
     if (problem === 'needsSignIn' || problem === 'broken' || problem === 'notsetup') void readYoutubeStatus();
   }
 }
 
-/** The signed-in reads of a channel, each made once while it is kept. */
-const signedReads = new Set<number>();
+/** Make the signed-in reads of a channel, once for each sign-in. */
+function signIn(id: string): void {
+  if (!get(id) || signed.has(id)) return;
+  signed.set(id, ++turn);
+  readInfo(id);
+  readLists(id);
+  void readVideos(id, uploadsList(id));
+}
+
+/** Signed out: what the sign-in read of the channel's lists goes, and the feed's videos stay. */
+function signOut(id: string): void {
+  if (signed.delete(id)) patch(id, () => ({ lists: { state: 'loading' }, videos: {} }));
+}
 
 /** Keep a channel's data while a page of it is open, and make its reads. */
 export function useChannelData(id: string): ChannelData {
@@ -191,6 +221,13 @@ export function useChannelData(id: string): ChannelData {
   useEffect(() => {
     if (unread) void readYoutubeStatus();
   }, [unread]);
+  // A sign-in or a sign-out happens in the Tools drawer: ask once as it closes.
+  const drawerOpen = useToolsStore((s) => s.open);
+  const wasOpen = useRef(drawerOpen);
+  useEffect(() => {
+    if (wasOpen.current && !drawerOpen) void readYoutubeStatus();
+    wasOpen.current = drawerOpen;
+  }, [drawerOpen]);
   useEffect(() => {
     viewers.set(id, (viewers.get(id) ?? 0) + 1);
     if (!get(id)) {
@@ -206,6 +243,7 @@ export function useChannelData(id: string): ChannelData {
         if ((viewers.get(id) ?? 0) > 0) return;
         viewers.delete(id);
         turns.delete(id);
+        signed.delete(id);
         useChannelBrowse.setState((s) => {
           const { [id]: _gone, ...channels } = s.channels;
           return { channels };
@@ -214,12 +252,8 @@ export function useChannelData(id: string): ChannelData {
     };
   }, [id]);
   useEffect(() => {
-    const mine = turns.get(id);
-    if (!ready || mine === undefined || signedReads.has(mine)) return;
-    signedReads.add(mine);
-    readInfo(id);
-    readLists(id);
-    void readVideos(id, uploadsList(id));
+    if (ready) signIn(id);
+    else signOut(id);
   }, [id, ready]);
   // The feed's lengths and views: one details read when signed in (kept for the session), so the tiles are whole before the uploads answer.
   const feedIds = data?.feed.state === 'ok' ? data.feed.value.list.map((u) => u.id).join(',') : '';
@@ -237,5 +271,6 @@ export function useChannelData(id: string): ChannelData {
 export function resetChannelBrowse(): void {
   viewers.clear();
   turns.clear();
+  signed.clear();
   useChannelBrowse.setState({ channels: {} });
 }
