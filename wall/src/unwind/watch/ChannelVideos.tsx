@@ -96,10 +96,13 @@ export function useReadOn(box: RefObject<HTMLElement | null>, id: string, listId
 /** " of 340": the whole a read is part of, never less than what is known and never more than is read of a list. */
 const ofTotal = (total: number | null, known: number): string => (total === null ? '' : ` of ${Math.min(MAX_VIDEOS, Math.max(total, known)).toLocaleString('en-US')}`);
 
+/** Whether the videos to show stop at 500: more of the list is there, or it is whole and a newer feed video took the last place. */
+const atMost = (pages: VideoPages, known: number): boolean => isCapped(pages) || (pages.loaded && known >= MAX_VIDEOS);
+
 /** The line over the videos while an order or words cover less than everything: how far the read is, or that it stops at 500. `known` is how many videos there are to show. */
 export function coverLine(pages: VideoPages | undefined, wanted: boolean, known: number, total: number | null, first = false): string | null {
   if (!wanted || !pages?.loaded) return null;
-  if (isCapped(pages)) return `Of the ${first ? 'first' : 'newest'} ${MAX_VIDEOS}`;
+  if (atMost(pages, known)) return `Of the ${first ? 'first' : 'newest'} ${MAX_VIDEOS}`;
   // Once a longer list is whole the line stays, so the videos under it do not jump.
   if (pages.next === null) return pages.pages > 1 ? `All ${known} videos` : null;
   const read = `${known}${ofTotal(total, known)}`;
@@ -114,7 +117,7 @@ export function coverLine(pages: VideoPages | undefined, wanted: boolean, known:
 export function matchLine(found: number, known: number, pages: VideoPages | undefined, total: number | null, { first = false, reading = true } = {}): string | null {
   if (known === 0) return null;
   const whole = (all: string) => (found === 0 ? `No match in ${all}` : `${found} of ${all}`);
-  if (pages && isCapped(pages)) return whole(`the ${first ? 'first' : 'newest'} ${MAX_VIDEOS}`);
+  if (pages && atMost(pages, known)) return whole(`the ${first ? 'first' : 'newest'} ${MAX_VIDEOS}`);
   if (pages?.loaded && pages.next === null) return known === 1 ? (found === 0 ? 'No match in 1 video' : '1 of 1 video') : whole(`all ${known} videos`);
   const got = found === 0 ? 'No match' : `${found} found`;
   if (pages?.loaded) {
@@ -129,9 +132,11 @@ export function matchLine(found: number, known: number, pages: VideoPages | unde
 /** Problems that asking again does not help: the sign-in and the setup are Tools' to mend, and a list that is gone is gone. */
 const NO_RETRY: readonly YtProblem[] = ['needsSignIn', 'notsetup', 'gone'];
 
+/** A page failed in a way that another try can help. */
+export const canRetry = (pages: VideoPages | undefined): boolean => !!pages?.problem && !NO_RETRY.includes(pages.problem);
 /** The end of the list after a page that failed, the first one too (the feed's videos show then): what is shown stays, and Retry asks for that page again. */
 export function MoreFailed({ id, listId, pages }: { id: string; listId: string; pages: VideoPages | undefined }) {
-  if (!pages?.problem || NO_RETRY.includes(pages.problem)) return null;
+  if (!canRetry(pages)) return null;
   return (
     <div className="yt-state wcp-end" role="status">
       <span>Could not read more videos.</span>

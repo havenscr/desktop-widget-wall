@@ -243,6 +243,23 @@ describe('1 and 2: everything the channel put up, and honest counts', () => {
     expect(texts('.wcp-title')).toEqual([]);
   });
 
+  it('a first page with nothing to see and a second that fails still offers Retry, in the card and the panel', async () => {
+    let bad = true;
+    onItems = (_l, start) => {
+      if (start === 0) return { items: Array.from({ length: 50 }, (_, i) => row(i, { playable: 'private' })), next: 'p50' };
+      if (bad) throw new Error('down');
+      return null;
+    };
+    await openPanel();
+    await pickSort('.chp', 'Oldest');
+    expect(texts('.wcp-title')).toEqual([]);
+    expect($('.w-card .wcp-end button')).not.toBeNull();
+    bad = false;
+    await click($('.chp .wcp-end button'));
+    expect(texts('.chp .wcp-title').length).toBeGreaterThan(0);
+    expect($('.wcp-end')).toBeNull();
+  });
+
   it('a dead page token: what is shown stays with its line, then Retry puts the list read afresh in its place, in order', async () => {
     total = 340;
     let dead = true;
@@ -776,5 +793,8 @@ describe('the feed and the uploads playlist make one list', () => {
     expect(coverLine(whole({}), true, known, 60)).toBe('All 61 videos');
     expect(coverLine(whole({ next: 'p' }), true, known, 340)).toBe('Reading 61 of 340');
     expect(matchLine(3, known, whole({ next: 'p', problem: 'down' }), 340)).toBe('3 found, only 61 of 340 read');
+    // A whole list of 500 under a newer feed video: its oldest is not shown, so "all" would be wrong.
+    expect(coverLine(whole({ items: full, pages: 10 }), true, all.length, 501)).toBe('Of the newest 500');
+    expect(matchLine(3, all.length, whole({ items: full, pages: 10 }), 501)).toBe('3 of the newest 500');
   });
 });

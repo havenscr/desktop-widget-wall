@@ -8,7 +8,7 @@ import { ChannelFace } from './ChannelRow';
 import { readFeed, readLists, type ChanVideo } from './channelBrowse';
 import { ChannelLists } from './ChannelLists';
 import { noteChannel } from './channelOf';
-import { ChannelVideos, MoreFailed, coverLine, useReadOn } from './ChannelVideos';
+import { ChannelVideos, MoreFailed, canRetry, coverLine, useReadOn } from './ChannelVideos';
 import { pickChannelSort, useChannelView } from './channelView';
 import { nameTip } from './nameTip';
 import type { SavedItem } from './saved';
@@ -106,7 +106,7 @@ export function ChannelPage({ page, covered = false, behind = false }: { page: C
       );
     else if (feed.state === 'loading' || pages?.loading) panel = <YtEmpty text="Reading the uploads" />;
     else if (feed.state === 'failed' && !pages?.loaded) panel = <YtState problem={feed.problem} onRetry={() => readFeed(id)} />;
-    else panel = <YtEmpty text="No uploads yet." />;
+    else panel = canRetry(pages) ? <MoreFailed id={id} listId={listId} pages={pages} /> : <YtEmpty text="No uploads yet." />;
   } else if (!ready) panel = <YtEmpty text="Sign in to YouTube in Tools to see this channel's playlists." />;
   else if (lists.state === 'loading') panel = <YtEmpty text="Reading the playlists" />;
   else if (lists.state === 'failed') panel = <YtState problem={lists.problem} onRetry={() => readLists(id)} />;

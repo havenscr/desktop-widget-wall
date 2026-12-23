@@ -7,7 +7,7 @@ import { YtEmpty, YtState } from '../ytmusic/YtParts';
 import { playUpload } from './ChannelPage';
 import { ChannelFace } from './ChannelRow';
 import { canRead, readFeed, readLists, readVideos, useChannelBrowse } from './channelBrowse';
-import { ChannelVideos, MoreFailed, coverLine, matchLine, useReadOn } from './ChannelVideos';
+import { ChannelVideos, MoreFailed, canRetry, coverLine, matchLine, useReadOn } from './ChannelVideos';
 import { LIST_SORTS, matchVideos, pickChannelMode, pickChannelSort, sortVideos, useChannelView } from './channelView';
 import { LibraryField } from './LibraryField';
 import { RailRow } from './LibraryRail';
@@ -103,7 +103,7 @@ export function ChannelPanel({ page, covered, under, host, clear }: { page: Chan
   else if (list) videos = pages?.problem ? <YtState problem={pages.problem} onRetry={() => void readVideos(id, listId, true)} /> : <YtEmpty text={pages?.loaded ? 'No videos to show in this playlist.' : 'Reading the videos'} />;
   else if (feed.state === 'loading' || pages?.loading) videos = <YtEmpty text="Reading the uploads" />;
   else if (feed.state === 'failed' && !pages?.loaded) videos = <YtState problem={feed.problem} onRetry={() => readFeed(id)} />;
-  else videos = <YtEmpty text="No uploads yet." />;
+  else videos = canRetry(pages) ? <MoreFailed id={id} listId={listId} pages={pages} /> : <YtEmpty text="No uploads yet." />;
 
   const backTip = under === 'Results' ? 'Back to the search results' : 'Back to the library';
   return (
