@@ -9,15 +9,15 @@ const NAME = (n) => `Watch channel panel, ${n}`;
 const OPEN = '.wsc-open >> .wsc-open >> .wsc-open >> .w-card .w-openlib';
 const pick = (n) => `.chp .lib-r:nth-of-type(${n})`;
 const order = (n) => `.chp .w-sortchip >> .w-sortcol [role="option"]:nth-child(${n})`;
-/** state of the mock channel, steps after opening, and what must show. */
+/** State of the mock channel, steps after opening, and what must show (the picked playlist holds 24, two of them private or removed). */
 const STATES = {
   large: { want: { view: 'large', lists: 6, count: '340' } },
   small: { then: '.chp .w-modecell:nth-child(2)', want: { view: 'small', lists: 6, count: '340' } },
   list: { then: '.chp .w-modecell:nth-child(1)', want: { view: 'list', lists: 6, count: '340' } },
-  playlist: { then: pick(2), want: { view: 'large', lists: 6, head: true, videos: 24 } },
-  'playlist in the list view': { then: `${pick(2)} >> .chp .w-modecell:nth-child(1)`, want: { view: 'list', lists: 6, head: true, videos: 24 } },
+  playlist: { then: pick(2), want: { view: 'large', lists: 6, head: true, videos: 22 } },
+  'playlist in the list view': { then: `${pick(2)} >> .chp .w-modecell:nth-child(1)`, want: { view: 'list', lists: 6, head: true, videos: 22 } },
   'the longest names': { page: 'longname', want: { view: 'large', lists: 6, count: '12K', cut: true } },
-  'a playlist with the longest name': { page: 'longname', then: pick(2), want: { view: 'large', lists: 6, head: true, videos: 24, cut: true } },
+  'a playlist with the longest name': { page: 'longname', then: pick(2), want: { view: 'large', lists: 6, head: true, videos: 22, cut: true } },
   'fifty playlists': { page: 'manylists', want: { view: 'large', lists: 50, count: '340' } },
   'no playlists': { page: 'noplaylists', want: { view: 'large', lists: 0, count: '340' } },
   'no subscriber count': { page: 'hidden', want: { view: 'large', lists: 6, count: '340', facts: '' } },
