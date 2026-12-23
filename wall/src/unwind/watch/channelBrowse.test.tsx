@@ -211,10 +211,13 @@ describe('1 and 2: everything the channel put up, and honest counts', () => {
 
   it('offers no Retry where it cannot help: a sign-in that ended, and a wall that is signed out', async () => {
     onItems = () => {
-      signedIn = false;
       throw new Error('sign in again');
     };
     await openCard();
+    expect(texts('.wcp-title')).toHaveLength(15);
+    expect($('.wcp-end, .yt-state')).toBeNull();
+    signedIn = false;
+    await act(async () => void (await readYoutubeStatus()));
     expect(texts('.wcp-title')).toHaveLength(15);
     expect($('.wcp-end, .yt-state')).toBeNull();
   });
