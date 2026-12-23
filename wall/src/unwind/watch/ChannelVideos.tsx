@@ -1,0 +1,117 @@
+import { useEffect, type RefObject, type UIEvent } from 'react';
+import { useSignalStore } from '../../signals/store';
+import { useYoutubeStatus, youtubeReady } from '../ytmusic/status';
+import { compactCount, nearEnd, rowWords } from '../ytmusic/model';
+import { YtThumb } from '../ytmusic/YtParts';
+import { canRead, isCapped, MAX_VIDEOS, readVideos, type ChanVideo, type VideoPages } from './channelBrowse';
+import { nameTip } from './nameTip';
+import type { ListMode } from './listViewStore';
+import { lengthText, ownThumb } from './OwnParts';
+
+const DAY = 86_400;
+
+/** "today", "1 day ago", "5 days ago", "2 weeks ago", "3 months ago", "2 years ago": how long ago an upload went up (`at` in seconds). */
+export function uploadAge(at: number, nowMs: number): string {
+  const days = Math.floor(Math.max(0, nowMs / 1000 - at) / DAY);
+  const n = (v: number, one: string) => `${v} ${one}${v === 1 ? '' : 's'} ago`;
+  if (days < 1) return 'today';
+  if (days < 7) return n(days, 'day');
+  if (days < 30) return n(Math.floor(days / 7), 'week');
+  if (days < 365) return n(Math.floor(days / 30), 'month');
+  return n(Math.floor(days / 365), 'year');
+}
+
+/** "48K views", "1 view"; nothing when the count is not known. */
+const viewsText = (n: number | null): string => (n === null ? '' : `${compactCount(n)} ${n === 1 ? 'view' : 'views'}`);
+
+/** A channel's videos in one of the three views. `ageOnly`: the large tiles of the small card have no room for the views. A tap plays. */
+export function ChannelVideos({ videos, mode, ageOnly = false, playingId, onPlay }: { videos: readonly ChanVideo[]; mode: ListMode; ageOnly?: boolean; playingId: string | null; onPlay: (v: ChanVideo) => void }) {
+  const inCall = useSignalStore((s) => s.call !== null);
+  const now = Date.now();
+  return (
+    <ol className={`wcp-list m-${mode}`}>
+      {videos.map((v) => {
+        const on = playingId === v.id;
+        const wait = inCall && !on;
+        const off = v.off ? rowWords(v.off) : null;
+        const len = off ?? (v.seconds ? lengthText(v.seconds) : '');
+        const age = v.at === null ? '' : uploadAge(v.at, now);
+        const meta = [age, mode === 'large' && ageOnly ? '' : viewsText(v.views)].filter(Boolean).join(' · ');
+        const words = off ? 'Its owner or YouTube keeps this video off the wall' : wait ? 'Video waits until the call ends' : 'Play on the wall';
+        return (
+          <li key={v.id} className={`wcp-item${on ? ' on' : ''}`}>
+            <button
+              type="button"
+              className="wcp-play"
+              aria-disabled={wait || off !== null || undefined}
+              aria-current={on ? 'true' : undefined}
+              aria-label={off ? `${v.title}, ${off}` : `Play ${v.title}${[age, len].filter(Boolean).length ? `, ${[age, len].filter(Boolean).join(' · ')}` : ''}`}
+              {...nameTip(v.title, words, '.wcp-title')}
+              onClick={() => (wait || off ? undefined : onPlay(v))}
+            >
+              {mode === 'list' ? null : (
+                <span className="wcp-pic">
+                  <YtThumb src={ownThumb.url(v.id)} className="wcp-thumb" />
+                  {mode === 'large' && len ? <span className="wcp-chip">{len}</span> : null}
+                </span>
+              )}
+              <span className="wcp-text">
+                <span className="wcp-title">{v.title}</span>
+                {meta ? <span className="wcp-meta">{meta}</span> : null}
+              </span>
+              {mode !== 'large' && len ? <span className="wcp-len">{len}</span> : null}
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * Reads a list on: the next page as the last rows come near (or while the rows do not fill the box), and, with `all`, the rest
+ * of it one page after another (another order, or words to look for). It stops with the page that asked. Gives the box's scroll handler.
+ */
+export function useReadOn(box: RefObject<HTMLElement | null>, id: string, listId: string | null, pages: VideoPages | undefined, all: boolean, on = true): (e: UIEvent<HTMLElement>) => void {
+  const ready = useYoutubeStatus(youtubeReady);
+  const more = on && ready && listId !== null && !!pages?.loaded && pages.next !== null && canRead(pages);
+  useEffect(() => {
+    if (!more || !listId) return;
+    if (all) return void readVideos(id, listId);
+    const el = box.current;
+    if (!el) return;
+    const fill = () => {
+      if (el.clientHeight > 0 && el.scrollHeight <= el.clientHeight) void readVideos(id, listId);
+    };
+    fill();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(fill);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [more, all, id, listId, pages?.pages, box]);
+  return (e) => {
+    if (more && listId && nearEnd(e)) void readVideos(id, listId);
+  };
+}
+
+/** The line over the videos while an order or words cover less than everything: how far the read is, or that it stops at 500. */
+export function coverLine(pages: VideoPages | undefined, wanted: boolean, total: number | null, first = false): string | null {
+  if (!wanted || !pages?.loaded) return null;
+  if (isCapped(pages)) return `Of the ${first ? 'first' : 'newest'} ${MAX_VIDEOS}`;
+  if (pages.next === null) return null;
+  const to = total === null ? '' : ` of ${Math.min(MAX_VIDEOS, total).toLocaleString('en-US')}`;
+  return pages.problem ? `Only ${pages.items.length}${to} read` : `Reading ${pages.items.length}${to}`;
+}
+
+/** The end of the list after a page that failed: what is shown stays, and Retry asks for that page again. */
+export function MoreFailed({ id, listId, pages }: { id: string; listId: string; pages: VideoPages | undefined }) {
+  if (!pages?.problem || pages.items.length === 0) return null;
+  return (
+    <div className="yt-state wcp-end" role="status">
+      <span>Could not read more videos.</span>
+      <button type="button" className="sp-btn" onClick={() => void readVideos(id, listId, true)}>
+        Retry
+      </button>
+    </div>
+  );
+}
