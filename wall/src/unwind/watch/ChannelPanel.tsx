@@ -6,7 +6,7 @@ import { videosLine } from '../ytmusic/model';
 import { YtEmpty, YtState } from '../ytmusic/YtParts';
 import { playUpload } from './ChannelPage';
 import { ChannelFace } from './ChannelRow';
-import { canRead, readFeed, readLists, readVideos } from './channelBrowse';
+import { canRead, readFeed, readLists, readVideos, useChannelBrowse } from './channelBrowse';
 import { ChannelVideos, MoreFailed, coverLine, useReadOn } from './ChannelVideos';
 import { LIST_SORTS, matchVideos, pickChannelMode, pickChannelSort, sortVideos, useChannelView } from './channelView';
 import { LibraryField } from './LibraryField';
@@ -57,7 +57,8 @@ export function ChannelPanel({ page, covered, under, host, box }: { page: Channe
   const onScroll = useReadOn(body, id, listId, pages, wantsAll);
   const picked = list?.id;
   useEffect(() => {
-    if (picked) void readVideos(id, picked);
+    // Its first page only: picked again, it stands as it was read.
+    if (picked && !useChannelBrowse.getState().channels[id]?.videos[picked]) void readVideos(id, picked);
   }, [id, picked]);
   useEffect(() => {
     field.current?.focus({ preventScroll: true });

@@ -83,14 +83,18 @@
 .wcp-list.lists:is(.m-list, .m-small) .wcp-play {
   padding-right: 92px;
 }
-.wcp-list.lists.m-small .wcp-item > :is(.wcp-songs, .wcp-add) {
+.wcp-list.lists.m-small .wcp-item > .wcp-add {
   top: 16px;
 }
-.wcp-list.lists.m-list .wcp-item > :is(.wcp-songs, .wcp-add) {
+.wcp-list.lists.m-list .wcp-item > .wcp-add {
   top: 3px;
 }
-.wcp-list.lists .wcp-item > .wcp-songs {
-  margin: 0;
+/* The chevron's box is 3 px larger than the plus all round. */
+.wcp-list.lists.m-small .wcp-item > .wcp-songs {
+  top: 13px;
+}
+.wcp-list.lists.m-list .wcp-item > .wcp-songs {
+  top: 0;
 }
 .wcp-len {
   flex: none;

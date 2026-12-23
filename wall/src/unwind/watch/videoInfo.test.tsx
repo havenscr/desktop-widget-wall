@@ -6,6 +6,7 @@ import { useSignalStore } from '../../signals/store';
 import { usePlaceStore } from '../../state/places';
 import { HoverTipLayer, resetTip, TIP_DELAY_MS } from '../../ui/HoverTip';
 import { resetLastPlayed } from '../lastPlayed';
+import { resetChannelBrowse } from './channelBrowse';
 import { ADD_ERRORS, MAX_SAVED, SAVED_KEY, type SavedItem } from './saved';
 import { OFFER_MS } from './WatchCard';
 import { framePoster, PlayerFrame } from './PlayerFrame';
@@ -47,6 +48,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
   resetWatch();
+  resetChannelBrowse();
   resetTip();
   usePlaceStore.setState({ active: 'unwind', from: 'work' });
   useSignalStore.setState({ call: null });

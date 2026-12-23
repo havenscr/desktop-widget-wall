@@ -6,6 +6,7 @@ import { useSignalStore } from '../../signals/store';
 import { HoverTipLayer, hideTip, resetTip, TIP_ANCHOR_CHECK_MS, TIP_DELAY_MS } from '../../ui/HoverTip';
 import { resetYoutubeStatus } from '../ytmusic/status';
 import { useToolsStore } from '../../tools/store';
+import { resetChannelBrowse } from './channelBrowse';
 import { WatchCard } from './WatchCard';
 import { channelFacts } from './WatchSearch';
 import { BUSY_RETRY_MS, keepLists, pageFacts, uploadAge } from './ChannelPage';
@@ -57,6 +58,7 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem(SAVED_KEY, JSON.stringify([{ kind: 'video', id: 'Ab3dEfGh1jK', label: 'Night drive mix' }]));
   resetWatch();
+  resetChannelBrowse();
   closeWatchSearch();
   useWatchSearch.setState({ view: loadView(), sort: loadSort() });
   resetYoutubeStatus();

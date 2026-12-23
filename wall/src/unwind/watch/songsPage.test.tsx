@@ -7,6 +7,7 @@ import { HoverTipLayer } from '../../ui/HoverTip';
 import { usePlaceStore } from '../../state/places';
 import { MAX_PAGES } from '../ytmusic/model';
 import { resetYoutubeStatus } from '../ytmusic/status';
+import { resetChannelBrowse } from './channelBrowse';
 import { resetHistory } from './history';
 import { closeLibraryMenu, useLibraryMenu } from './libraryMenuModel';
 import { OWN_KEY, resetOwnLists, useOwnLists } from './ownLists';
@@ -94,6 +95,7 @@ beforeEach(async () => {
     return answer(args.playlistId, args.pageToken ? Number(args.pageToken.slice(1)) : 0);
   });
   resetWatch();
+  resetChannelBrowse();
   resetOwnLists();
   resetOwnPlay();
   resetPlayModes();
