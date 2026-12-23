@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0
+## 1.0.1
 
 The first public release of Ridgeline, a Windows dashboard for a wide strip display.
 
