@@ -517,6 +517,7 @@ describe('the channel page', () => {
     mocks.set('wall2_youtube_channel_info', () => {
       throw new Error('down');
     });
+    mocks.set('wall2_youtube_items', () => ({ items: [], next: null }));
     render(<WatchCard />);
     await flush();
     act(() => void openChannelPage({ id: CH, name: 'Opened name' }, 'nowplaying'));
