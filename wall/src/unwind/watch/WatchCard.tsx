@@ -29,11 +29,12 @@ import { playOwn, setFollow, useOwnView, type OwnView } from './ownPlay';
 import { SongsButton, openRowSongs, rowOpener } from './SongsButton';
 import { SongsPage } from './SongsPage';
 import { startWatchCard } from './songsOpen';
-import { closeHistory, closeWatchSearch, isLinkText, openHistory, resetWatchSearch, runWatchSearch, useWatchSearch } from './searchStore';
+import { widenChannelPage, closeHistory, closeWatchSearch, isLinkText, openHistory, resetWatchSearch, runWatchSearch, useWatchSearch } from './searchStore';
 import { searchWords } from '../ytmusic/model';
 import { HistoryPanel } from './HistoryPanel';
 import { SearchTools, WatchResults } from './WatchSearch';
-import { ChannelPage } from './ChannelPage';
+import { ChannelPage, escapeChannel } from './ChannelPage';
+import { pickChannelMode, useChannelView } from './channelView';
 import { GroupHeader } from './GroupHeader';
 import { ListChips } from './ListChips';
 import { ALL_CHIP, chipCounts, chipExists, countLine, filterItems, groupItems, rowDate, rowName, sortItems, wordsOf, type GroupBy } from './listView';
@@ -271,7 +272,8 @@ function WatchListBody({ empty, draft, setDraft, host, own, expanded, grownNow, 
   const playing = useWatchStore((s) => s.playing);
   const editing = useWatchStore((s) => s.editing);
   const inCall = useSignalStore((s) => s.call !== null);
-  const page = useWatchSearch((s) => (s.page?.from === 'library' ? null : s.page));
+  const page = useWatchSearch((s) => s.page);
+  const channelMode = useChannelView((s) => s.mode);
   const searching = useWatchSearch((s) => s.open);
   const query = useWatchSearch((s) => s.query);
   const runs = useWatchSearch((s) => s.runs);
@@ -557,13 +559,15 @@ function WatchListBody({ empty, draft, setDraft, host, own, expanded, grownNow, 
     return (
       <>
         {songs ? null : (
-          <div className="u-card-head">
+          <div className="u-card-head" onKeyDown={page ? escapeChannel : undefined}>
             <span className="u-k">Watch list</span>
+            <ModeSwitch mode={channelMode} onMode={pickChannelMode} />
+            <OpenLibraryButton ref={openLib} open={libOpen} onOpen={() => (widenChannelPage(), openLibrary())} />
           </div>
         )}
         {songs ? null : field}
         {songs ? null : errLine}
-        {page ? <ChannelPage key={page.id} page={page} covered={songs !== null} /> : null}
+        {page ? <ChannelPage key={page.id} page={page} covered={songs !== null} behind={libOpen} /> : null}
         {songs ? <SongsPage key={`${songs.kind}:${songs.id}`} page={songs} /> : null}
       </>
     );
@@ -953,7 +957,7 @@ export function WatchCard() {
   const mode = open ? 'edit' : own?.follow ? 'follow' : 'list';
   const searching = useWatchSearch((s) => s.open) && mode === 'list';
   // A channel page counts as its own view: also when it opened from the now-playing line over the list (no results).
-  const page = useWatchSearch((s) => (s.page?.from === 'library' ? null : s.page));
+  const page = useWatchSearch((s) => s.page);
   const paged = page !== null && mode === 'list';
   const songs = useWatchSearch((s) => s.songs !== null && s.songs.from !== 'library') && mode === 'list';
   const recent = useWatchSearch((s) => s.history) && mode === 'list' && !searching && !paged && !songs;

@@ -17,6 +17,11 @@ const NOWPLAYING = 'Watch channel page, from the now-playing line over an empty 
 const NAMESSMALL = 'Watch channel page, the results in small pictures with channel names';
 const LONGNAME = 'Watch channel page, a very long channel name';
 const NAMES = 'Watch channel page, the results with channel names';
+const SMALL = 'Watch channel page, uploads in the small view';
+const ROWS = 'Watch channel page, uploads in the list view';
+const LISTROWS = 'Watch channel page, playlists in the list view';
+const LISTSMALL = 'Watch channel page, playlists in the small view';
+const READING = 'Watch channel page, another order while the rest is read';
 /** What each variant must show: the page or the results, the open tab, tiles or a state line, where Back goes, names that must be cut. */
 const WANT = {
   [UPLOADS]: { page: true, tab: 'uploads', rows: true, back: true },
@@ -26,6 +31,11 @@ const WANT = {
   [FROMNAME]: { page: true, tab: 'uploads', rows: true, back: true },
   [LONGNAME]: { page: true, tab: 'uploads', rows: true, back: true, cut: true },
   [NAMES]: { page: false, names: true },
+  [SMALL]: { page: true, tab: 'uploads', rows: true, back: true, view: 'small' },
+  [ROWS]: { page: true, tab: 'uploads', rows: true, back: true, view: 'list' },
+  [LISTROWS]: { page: true, tab: 'playlists', rows: true, back: true, view: 'list' },
+  [LISTSMALL]: { page: true, tab: 'playlists', rows: true, back: true, view: 'small' },
+  [READING]: { page: true, tab: 'uploads', rows: true, back: true, line: 'Reading 48 of 340' },
   [BUSY]: { page: true, tab: 'uploads', rows: true, back: true, busy: true },
   [NOWPLAYING]: { page: true, tab: 'uploads', rows: true, back: false },
   [NAMESSMALL]: { page: false, names: true, small: true },
@@ -43,7 +53,8 @@ const nowPlayingVariant = { name: NOWPLAYING, q: `?${BASE}&wplay=0&wmeta=title&w
  * card (630 px); the head and tabs inside the card and not clipped (the names may end in an ellipsis); the head one row,
  * Back first and Follow last, whole; four whole tiles in view, two in a row and lined up, each picture 128 px high and
  * filled, each chip and cover button inside its picture and clear of the others; the scroll column inside the card with every tile inside it; every button 32 px each way; no button
- * inside a button; all text 16 px or more. On the results: every channel name button inside its own cell and clear of
+ * inside a button; all text 16 px or more. The view switch and the expand button stand where the list has them, the order at the
+ * end of the tabs row. In the list and small views: rows of one height in one column, the name before what ends the row. On the results: every channel name button inside its own cell and clear of
  * the play button's title.
  */
 function measurePage() {
@@ -65,7 +76,23 @@ function measurePage() {
   let chips = 0;
   let cutName = false;
   let cutTitle = false;
+  let view = '';
+  let line = '';
   if (page) {
+    const l = page.querySelector('.wcp-list');
+    view = l ? (l.className.match(/m-(\w+)/) || [])[1] || '' : '';
+    line = page.querySelector('.wcp-line')?.textContent || '';
+    // The list's own places, from the card's right edge: the switch 189 px in, the expand button 55, both 11.5 px down (measured on the list).
+    for (const [sel, left] of [['.w-modes', 189], ['.w-openlib', 55]]) {
+      const e = card.querySelector('.u-card-head ' + sel);
+      if (!e) { fails.push('the card head has no ' + sel.slice(1)); continue; }
+      const b = e.getBoundingClientRect();
+      if (Math.abs(c.right - b.left - left) > 1 || Math.abs(b.top - c.top - 11.5) > 1) fails.push('the ' + sel.slice(1) + ' is not where the list has it (' + r0(c.right - b.left) + ', ' + r0(b.top - c.top) + ')');
+    }
+    const chipEl = page.querySelector('.w-sortchip');
+    const bar = page.querySelector('.wcp-bar');
+    if (chipEl && bar && Math.abs(chipEl.getBoundingClientRect().right - bar.getBoundingClientRect().right) > 1) fails.push('the order is not at the end of the tabs row');
+    if (!!chipEl !== !!page.querySelector('#wcp-tab-uploads[aria-selected="true"]')) fails.push('the order shows on the wrong tab');
     for (const sel of ['.wcp-head', '.wcp-tabs', '.wcp-scroll']) {
       const e = page.querySelector(sel);
       if (!e) { fails.push('the page has no ' + sel.slice(5)); continue; }
@@ -104,13 +131,26 @@ function measurePage() {
         if (b.left < s.left - 0.5 || b.right > s.right + 0.5) { fails.push('a tile sticks out of the scroll (' + r0(b.left - s.left) + ' to ' + r0(b.right - s.left) + ' in ' + r0(s.width) + ')'); break; }
       }
       whole = boxes.filter((b) => b.top >= s.top - 0.5 && b.bottom <= Math.min(s.bottom, c.bottom) + 0.5).length;
-      if (tiles.length >= 4 && whole < 4) fails.push(whole + ' whole tiles in view (4 at least)');
-      for (let i = 0; i + 1 < tiles.length; i += 2) {
+      // The line over the videos takes its own height, so the second row then ends under the edge.
+      if (tiles.length >= 4 && whole < (line ? 2 : 4)) fails.push(whole + ' whole tiles in view (' + (line ? 2 : 4) + ' at least)');
+      for (let i = 0; view === 'large' && i + 1 < tiles.length; i += 2) {
         const pair = (q) => [tiles[i], tiles[i + 1]].map((t) => t.querySelector(q)).filter(Boolean).map((e) => e.getBoundingClientRect().top);
         if (Math.abs(boxes[i].top - boxes[i + 1].top) > 0.5 || (([a, b]) => b !== undefined && Math.abs(a - b) > 0.5)(pair('.wcp-title'))) { fails.push('the tiles of a row do not line up'); break; }
       }
     }
-    for (const e of tiles) {
+    for (const e of view === 'large' ? [] : tiles) {
+      const b = e.getBoundingClientRect();
+      const tall = view === 'small' ? 66 : 40;
+      if (Math.abs(b.height - tall) > 1) { fails.push('a row is ' + r0(b.height) + ' px tall (' + tall + ')'); break; }
+      const t = e.querySelector('.wcp-title').getBoundingClientRect();
+      if (t.height > 22) { fails.push('a row name takes two lines'); break; }
+      const ends = [...e.querySelectorAll('.wcp-len, .wcp-songs, .wcp-add')].map((x) => x.getBoundingClientRect());
+      if (view === 'list') ends.push(...[...e.querySelectorAll('.wcp-meta')].map((x) => x.getBoundingClientRect()));
+      if (ends.length === 0) { fails.push('a row has nothing at its end'); break; }
+      if (ends.some((k) => !inside(k, b) || over(k, t)) || ends.some((k, i) => ends.some((o, j) => j > i && over(k, o)))) { fails.push('the parts of a row cover each other'); break; }
+      if (ends.some((k) => Math.abs(k.top + k.height / 2 - b.top - b.height / 2) > 1.5)) { fails.push('the end of a row is not in its middle'); break; }
+    }
+    for (const e of view === 'large' ? tiles : []) {
       const pic = e.querySelector('.wcp-thumb');
       const title = e.querySelector('.wcp-title');
       if (!pic || !title) { fails.push('a tile misses its picture or its name'); break; }
@@ -181,7 +221,7 @@ function measurePage() {
   for (const e of root.querySelectorAll('*')) {
     if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.99) { fails.push('text under 16 px in ' + name(e)); break; }
   }
-  return { card: true, page: !!page, tab, rows, back, whole, chips, cutName, cutTitle, names, small: !!document.querySelector('.ws-grid.small'), busy: window.__wchanpageBusy || 0, fails };
+  return { card: true, page: !!page, view, line, tab, rows, back, whole, chips, cutName, cutTitle, names, small: !!document.querySelector('.ws-grid.small'), busy: window.__wchanpageBusy || 0, fails };
 }
 
 export default {
@@ -195,6 +235,12 @@ export default {
       variant(FROMNAME, '', '.ws-ch >> .ws-ch >> .ws-ch'),
       variant(LONGNAME, '&wchanpage=longname', x3('.wsc-open')),
       variant(NAMES),
+      variant(SMALL, '', x3('.wsc-open') + ' >> .w-modecell:nth-child(2)'),
+      variant(ROWS, '', x3('.wsc-open') + ' >> .w-modecell:nth-child(1)'),
+      // `late` again: the fifth step comes after the usual moment of measuring.
+      variant(LISTROWS, '&late=1', x3('.wsc-open') + ' >> #wcp-tab-playlists >> .w-modecell:nth-child(1)'),
+      variant(LISTSMALL, '&late=1', x3('.wsc-open') + ' >> #wcp-tab-playlists >> .w-modecell:nth-child(2)'),
+      variant(READING, '&wchanpage=reading&late=1', x3('.wsc-open') + ' >> .wcp .w-sortchip >> .w-sortcol [role="option"]:nth-child(2)'),
       // Measured at 5.5 s (`late`): the retry goes 1.5 s after the page's first read.
       variant(BUSY, '&wchanpage=busy&late=1', x3('.wsc-open')),
       nowPlayingVariant,
@@ -216,7 +262,9 @@ export default {
             if (!want.rows && m.rows > 0) fails.push(m.rows + ' tiles show where none should');
             const to = want.back ? 'Back to the search results' : 'Back to the watch list. The video keeps playing.';
             if (m.back !== to) fails.push('Back says "' + m.back + '" (' + to + ')');
-            if (want.rows && m.chips === 0) fails.push('no chip on any picture');
+            if (want.rows && m.view !== (want.view || 'large')) fails.push('the view is ' + m.view + ' (' + (want.view || 'large') + ')');
+            if ((want.line || '') !== m.line) fails.push('the line over the videos says "' + m.line + '" (' + (want.line || 'nothing') + ')');
+            if (want.rows && !want.view && m.chips === 0) fails.push('no chip on any picture');
             if (want.cut && !(m.cutName && m.cutTitle)) fails.push('the long names are not cut, so the state proves nothing');
             if (want.busy && !m.busy) fails.push('the first feed read was not answered busy, so the retry never ran');
           }
@@ -252,6 +300,11 @@ export default {
       'chanpage-name-over-title': { css: '.ws-ch { bottom: auto !important; top: 100px !important; }', expect: /^ *FAIL watch channel page: a channel name (button covers the video title|button leaves its cell|is [\d.-]+ px off its line)/m, appliesTo: (v) => v.name === NAMES },
       'chanpage-nowplaying-short': { css: '.w-card { height: 312px !important; }', expect: /^ *FAIL watch channel page: the card is [\d.]+ px tall/m, appliesTo: (v) => v.name === NOWPLAYING },
       'chanpage-smallpics-name-off': { css: '.ws-grid.small .ws-ch { bottom: 2px !important; }', expect: /^ *FAIL watch channel page: a channel name (is [\d.-]+ px off its line|button leaves its cell)/m, appliesTo: (v) => v.name === NAMESSMALL },
+      'chanpage-switch-moved': { css: '.w-card .u-card-head .w-modes { margin-left: 0 !important; margin-right: 60px !important; }', expect: /^ *FAIL watch channel page: the w-modes is not where the list has it/m, appliesTo: (v) => v.name === UPLOADS },
+      'chanpage-order-moved': { css: '.wcp-tabs { flex: none !important; }', expect: /^ *FAIL watch channel page: the order is not at the end of the tabs row/m, appliesTo: (v) => v.name === UPLOADS },
+      'chanpage-row-tall': { css: '.wcp-list.m-small .wcp-play { height: 90px !important; }', expect: /^ *FAIL watch channel page: a row is [\d.]+ px tall/m, appliesTo: (v) => v.name === SMALL },
+      'chanpage-row-covered': { css: '.wcp-list.lists .wcp-play { padding-right: 10px !important; }', expect: /^ *FAIL watch channel page: the parts of a row cover each other/m, appliesTo: (v) => v.name === LISTROWS },
+      'chanpage-row-end-off': { css: '.wcp-list.lists .wcp-add { top: 4px !important; }', expect: /^ *FAIL watch channel page: the end of a row is not in its middle/m, appliesTo: (v) => v.name === LISTSMALL },
       'chanpage-small-name': { css: '.ws-ch { padding: 0 !important; min-height: 0 !important; height: 20px !important; }', expect: /^ *FAIL watch channel page: control ws-ch is [\d.]+ by [\d.]+/m, appliesTo: (v) => v.name === NAMES },
     },
   },

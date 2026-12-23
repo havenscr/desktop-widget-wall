@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FitTitle } from '../../ui/FitTitle';
 import { tip } from '../../ui/HoverTip';
 import type { RailCounts, RailPick } from './libraryModel';
@@ -40,6 +41,35 @@ export function railGroups(counts: RailCounts): { label: string | null; rows: Ro
   return groups.filter((g) => g.rows.length > 0);
 }
 
+/** One row of a rail in the big panel: its name, how much is in it, and whether it is the part on show. */
+export function RailRow({ rail, name, count, on, hint, icon, line, onPick }: { rail?: string; name: string; count: number | string; on: boolean; hint: string; icon?: ReactNode; line?: boolean; onPick: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`lib-r${on ? ' on' : ''}`}
+      data-rail={rail}
+      aria-pressed={on}
+      aria-label={count === '' ? name : `${name}, ${count}`}
+      {...tip(hint)}
+      onClick={(e) => {
+        onPick();
+        // A row near the rail's edge comes fully into view.
+        e.currentTarget.scrollIntoView?.({ block: 'nearest' });
+      }}
+    >
+      {icon}
+      {line ? (
+        <span className="lib-rname one">{name}</span>
+      ) : (
+        <FitTitle top={18} boxH={40} lh={1.1} className="lib-rname">
+          {name}
+        </FitTitle>
+      )}
+      <span className="lib-rn">{count}</span>
+    </button>
+  );
+}
+
 /**
  * The library's rail (220 px): the parts of the saved list to look at, each with its count. One is pressed at a time;
  * a long name steps its text down to fit its row (never cut), and the whole rail scrolls when it is taller than the panel.
@@ -52,17 +82,7 @@ export function LibraryRail({ counts, pick, onPick }: { counts: RailCounts; pick
         <div key={g.label ?? 'plain'} role="group" aria-label={g.label ?? 'Library'}>
           {g.label ? <div className="lib-rlab">{g.label}</div> : null}
           {g.rows.map((r) => (
-            <button key={r.pick} type="button" className={`lib-r${r.pick === pick ? ' on' : ''}`} data-rail={r.pick} aria-pressed={r.pick === pick} aria-label={`${r.name}, ${r.count}`} {...tip(r.hint)} onClick={(e) => {
-                onPick(r.pick);
-                // A row near the rail's edge comes fully into view.
-                e.currentTarget.scrollIntoView?.({ block: 'nearest' });
-              }}>
-              {r.tag ? <TagDot tag={tagOf(set, r.tag)} /> : null}
-              <FitTitle top={18} boxH={40} lh={1.1} className="lib-rname">
-                {r.name}
-              </FitTitle>
-              <span className="lib-rn">{r.count}</span>
-            </button>
+            <RailRow key={r.pick} rail={r.pick} name={r.name} count={r.count} on={r.pick === pick} hint={r.hint} icon={r.tag ? <TagDot tag={tagOf(set, r.tag)} /> : null} onPick={() => onPick(r.pick)} />
           ))}
         </div>
       ))}

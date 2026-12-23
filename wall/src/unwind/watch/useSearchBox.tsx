@@ -13,9 +13,10 @@ export const OFFER_MS = 20_000;
  * What Enter in a Watch search box does, for the small card and the Library alike: words search YouTube through
  * `runWatchSearch`, a link or an @name is saved to the list (never searched), and what goes wrong or is offered next shows
  * as `lines`. `setText` empties the box after a save; `toField` puts the focus back in the box without opening anything.
+ * `stay`: a save leaves what is open as it is (a channel's own box); otherwise the card goes back to its list.
  * `onSaved` is for a host with name fields of its own (the Library): it is told what a link saved, and the card's field stays shut.
  */
-export function useSearchBox({ setText, toField, onSaved }: { setText: (text: string) => void; toField: () => void; onSaved?: (ref: WatchRef) => void }): {
+export function useSearchBox({ setText, toField, onSaved, stay = false }: { setText: (text: string) => void; toField: () => void; onSaved?: (ref: WatchRef) => void; stay?: boolean }): {
   /** Run or save what the box holds; true when a search was started. */
   submit: (text: string) => boolean;
   setError: (line: string | null) => void;
@@ -86,7 +87,7 @@ export function useSearchBox({ setText, toField, onSaved }: { setText: (text: st
         if (refused) return showError(refused);
         setError(null);
         setText('');
-        closeWatchSearch();
+        if (!stay) closeWatchSearch();
       });
       return false;
     }
@@ -98,7 +99,7 @@ export function useSearchBox({ setText, toField, onSaved }: { setText: (text: st
     } else {
       setError(null);
       setText('');
-      closeWatchSearch();
+      if (!stay) closeWatchSearch();
       if (parsed.ok) onSaved?.(parsed.ref);
       if (parsed.ok && parsed.alsoList && !alreadySaved(parsed.alsoList)) showOffer(parsed.alsoList, false);
     }

@@ -105,6 +105,8 @@ interface SearchState {
   resetNonce: number;
   /** The channel page shown in the card (over the results or the list); null when none. */
   page: ChannelPageRef | null;
+  /** The channel page drawn in the open Library; the card behind keeps its own (`page`), so closing the Library leaves the card where it was. */
+  libPage: ChannelPageRef | null;
   /** The songs page of a playlist (`songsOpen.ts`), over whatever the card shows, a channel page too; null when none. */
   songs: SongsPageRef | null;
   /** Where the results were scrolled and which control opened the page, so going back puts both back; used once. */
@@ -113,10 +115,11 @@ interface SearchState {
 
 /**
  * A channel page: the channel's id, the name and picture known when it was opened (the page reads the rest), whether it
- * opened over the results (its bar then offers "‹ Results"), over the list or inside the open Library (it is drawn there, and
- * the card behind stays as it is), and the control that opened it.
+ * opened over the results (its bar then offers "‹ Results"), over the list or inside the open Library, the control that opened
+ * it, and which of its two parts shows.
  */
-export interface ChannelPageRef { id: string; name: string; pic: string | null; from: 'results' | 'list' | 'library'; opener: string | null }
+export interface ChannelPageRef { id: string; name: string; pic: string | null; from: 'results' | 'list' | 'library'; opener: string | null; tab?: ChannelTab }
+export type ChannelTab = 'uploads' | 'playlists';
 
 /**
  * A songs page: a YouTube playlist or album, or a playlist made on the wall (`own`), with what was known of it when it was
@@ -136,7 +139,7 @@ export interface SongsPageRef {
 
 export type HistoryTab = 'played' | 'searched';
 
-export const useWatchSearch = create<SearchState>(() => ({ songs: null, page: null, back: null, resetNonce: 0, runs: 0, history: false, historyTab: 'played', open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
+export const useWatchSearch = create<SearchState>(() => ({ songs: null, page: null, libPage: null, back: null, resetNonce: 0, runs: 0, history: false, historyTab: 'played', open: false, query: '', found: null, view: loadView(), sort: loadSort() }));
 
 /** Why words cannot be searched (more than 100 characters, or a character YouTube's search refuses); null when they can. */
 export function wordsProblem(text: string): string | null {
@@ -158,7 +161,7 @@ export async function runWatchSearch(text: string): Promise<void> {
   const mine = ++seq;
   // Kept in the search history now (a repeat moves to the top); the count of results follows the answer.
   recordSearch(words);
-  useWatchSearch.setState((s) => ({ runs: s.runs + 1, open: true, history: false, songs: null, page: null, back: null, query: words, found: { ...none(), loading: true, problem: null } }));
+  useWatchSearch.setState((s) => ({ runs: s.runs + 1, open: true, history: false, songs: null, page: null, libPage: null, back: null, query: words, found: { ...none(), loading: true, problem: null } }));
   // YouTube Music's shelf asks at the same time, on its own budget: a spent Data API day never blanks it.
   void useYtmSearch.getState().search(words, 'all', 'watch');
   try {
@@ -183,7 +186,8 @@ export async function runWatchSearch(text: string): Promise<void> {
 /** Back to the list. An answer still on its way is dropped. */
 export function closeWatchSearch(): void {
   seq += 1;
-  if (useWatchSearch.getState().open || useWatchSearch.getState().page || useWatchSearch.getState().songs) useWatchSearch.setState({ open: false, query: '', found: null, songs: null, page: null, back: null });
+  const s = useWatchSearch.getState();
+  if (s.open || s.page || s.libPage || s.songs) useWatchSearch.setState({ open: false, query: '', found: null, songs: null, page: null, libPage: null, back: null });
 }
 
 /**
@@ -195,7 +199,7 @@ export function openChannelPage(channel: { id: unknown; name?: unknown; pic?: un
   if (!validId('channel', channel.id)) return false;
   const s = useWatchSearch.getState();
   if (inLibrary) {
-    useWatchSearch.setState({ songs: null, page: { id: channel.id, name: text(channel.name, 100) ?? '', pic: goodPic(channel.pic) ?? null, from: 'library', opener } });
+    useWatchSearch.setState({ songs: null, libPage: { id: channel.id, name: text(channel.name, 100) ?? '', pic: goodPic(channel.pic) ?? null, from: 'library', opener } });
     return true;
   }
   const from = s.open && s.found && !s.found.loading ? 'results' : 'list';
@@ -210,12 +214,25 @@ export function openChannelPage(channel: { id: unknown; name?: unknown; pic?: un
   return true;
 }
 
-/** Leave the channel page: back to the results it opened over (scroll and focus put back), else to the list. */
+/** Show the other part of the card's channel page. */
+export function pickChannelTab(tab: ChannelTab): void {
+  const { page } = useWatchSearch.getState();
+  if (page) useWatchSearch.setState({ page: { ...page, tab } });
+}
+
+/** The card's channel page goes wide: the Library opens on the same channel and part. The card keeps its page under it. */
+export function widenChannelPage(): void {
+  const { page } = useWatchSearch.getState();
+  if (page) useWatchSearch.setState({ libPage: { ...page, from: 'library', opener: null } });
+}
+
+/** Leave the channel page (the Library's while one shows there): back to the results it opened over (scroll and focus put back), else to the list. */
 export function closeChannelPage(): void {
-  const page = useWatchSearch.getState().page;
+  const { page: inCard, libPage } = useWatchSearch.getState();
+  const page = libPage ?? inCard;
   if (!page) return;
-  if (page.from === 'library') {
-    useWatchSearch.setState({ page: null });
+  if (libPage) {
+    useWatchSearch.setState({ libPage: null });
     // The card behind may hold the same result: the focus stays in the Library.
     setTimeout(() => {
       const lib = document.querySelector<HTMLElement>('.lib');
@@ -263,7 +280,7 @@ export function pickHistoryTab(tab: HistoryTab): void {
 /** The panel back to a clean default list: results dropped, search box cleared, scrolled to the top. Sort and picture size stay. */
 export function resetWatchSearch(): void {
   seq += 1;
-  useWatchSearch.setState((s) => ({ open: false, history: false, songs: null, page: null, back: null, query: '', found: null, resetNonce: s.resetNonce + 1 }));
+  useWatchSearch.setState((s) => ({ open: false, history: false, songs: null, page: null, libPage: null, back: null, query: '', found: null, resetNonce: s.resetNonce + 1 }));
 }
 
 export function pickView(view: SearchView): void {

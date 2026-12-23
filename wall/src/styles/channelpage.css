@@ -1,0 +1,265 @@
+/* A channel's page: the tabs row with the order at its end, the line over the videos, and the list and small views.
+   The page itself, its head and its large tiles are in ownlists.css. */
+.wcp-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--white-10);
+}
+.wcp-bar .wcp-tabs {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.wcp-line {
+  flex: none;
+  margin-top: 8px;
+  font: 400 var(--fs-16)/1.25 var(--body);
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+/* No count and no New button on a channel's page: the switch still stands beside the expand button, where the list has it. */
+.w-card .u-card-head:not(:has(.u-xs)) .w-modes {
+  margin-left: auto;
+}
+.wcp-list {
+  margin: 0;
+  list-style: none;
+}
+.wcp-list.m-list,
+.wcp-list.m-small {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.wcp-list.m-list .wcp-play,
+.wcp-list.m-small .wcp-play {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 0 10px 0 4px;
+}
+.wcp-list.m-small .wcp-play {
+  height: 66px;
+}
+.wcp-list.m-list .wcp-play {
+  height: 40px;
+  padding-left: 10px;
+}
+.wcp-list.m-small .wcp-pic {
+  width: 104px;
+}
+.wcp-list.m-small .wcp-thumb {
+  height: 58px;
+}
+.wcp-list.m-list .wcp-text,
+.wcp-list.m-small .wcp-text {
+  flex: 1;
+}
+.wcp-list.m-list .wcp-text {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.wcp-list.m-list .wcp-title,
+.wcp-list.m-small .wcp-title {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wcp-list.m-list .wcp-title {
+  flex: 1;
+  min-width: 0;
+}
+.wcp-list.m-list .wcp-meta {
+  flex: none;
+}
+/* A playlist's two buttons stand at the end of its row, in the middle of its height, and its words end before them. */
+.wcp-list.lists:is(.m-list, .m-small) .wcp-play {
+  padding-right: 92px;
+}
+.wcp-list.lists.m-small .wcp-item > .wcp-add {
+  top: 16px;
+}
+.wcp-list.lists.m-list .wcp-item > .wcp-add {
+  top: 3px;
+}
+/* The chevron's box is 3 px larger than the plus all round. */
+.wcp-list.lists.m-small .wcp-item > .wcp-songs {
+  top: 13px;
+}
+.wcp-list.lists.m-list .wcp-item > .wcp-songs {
+  top: 0;
+}
+.wcp-len {
+  flex: none;
+  font: 600 var(--fs-16)/1 var(--body);
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.wcp-end {
+  padding: 12px 2px;
+}
+/* A channel in the big panel: the bar, the left side and the videos stand exactly where the Library's do (ownlists.css), over them.
+   The panel's own close button shows through, so the page takes no pointer between its parts. */
+.lib > .chp {
+  inset: 0;
+  pointer-events: none;
+}
+.lib > .chp[hidden] {
+  display: none;
+}
+.chp > * {
+  position: absolute;
+  pointer-events: auto;
+}
+.chp > .lib-drop {
+  pointer-events: none;
+}
+.chp-back {
+  left: 22px;
+  top: 14px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 0 14px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-10);
+  font: 600 var(--fs-17)/1 var(--body);
+  color: var(--tx);
+}
+.chp-back:hover,
+.chp-more:hover {
+  background: var(--white-08);
+}
+.chp :is(.chp-back, .chp-more):focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.chp-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 4px 7px 12px;
+}
+.chp-card :is(.w-chpic, .w-chinit) {
+  width: 64px;
+  height: 64px;
+  font-size: var(--fs-22);
+}
+/* A long name takes three lines at most; its tip has the whole of it. */
+.chp-card .wcp-name {
+  max-width: 100%;
+  margin-top: 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.chp-card .wcp-facts {
+  margin-top: 3px;
+  white-space: normal;
+}
+.chp-card .wcp-follow {
+  width: 206px;
+  margin-top: 12px;
+  justify-content: center;
+}
+.chp-say {
+  margin: 8px 0 0;
+  padding: 0 14px;
+  font: 400 var(--fs-16)/1.35 var(--body);
+  color: var(--soft);
+}
+.chp-say .sp-btn {
+  display: block;
+  margin-top: 8px;
+}
+.lib .chp-body {
+  left: 262px;
+  top: 74px;
+  width: 936px;
+  height: 554px;
+  margin: 0;
+  padding: 0;
+  scrollbar-width: none;
+}
+.lib .chp-body.lined {
+  top: 106px;
+  height: 522px;
+}
+.lib .chp-body.headed {
+  top: 128px;
+  height: 500px;
+}
+.chp > .wcp-line {
+  left: 262px;
+  top: 74px;
+  margin: 0;
+  line-height: 24px;
+}
+.lib .chp .wcp-list {
+  gap: 14px 16px;
+  padding: 0;
+}
+.lib .chp .wcp-list:is(.m-list, .m-small) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 24px;
+}
+.chp-head {
+  left: 262px;
+  top: 74px;
+  width: 936px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chp-lname {
+  min-width: 0;
+  font: 600 var(--fs-20)/1.25 var(--body);
+  color: var(--tx);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chp-lsub {
+  flex: none;
+  margin-right: auto;
+  font: 400 var(--fs-16)/1.25 var(--body);
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.chp-play {
+  flex: none;
+}
+.chp-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: var(--r-10);
+  color: var(--tx);
+}
+/* A playlist's name can be far longer than a tag's: one line, cut with dots, and the row's tip has the whole of it. */
+.lib-rname.one {
+  font-size: var(--fs-18);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lib-filter:placeholder-shown {
+  text-overflow: ellipsis;
+}

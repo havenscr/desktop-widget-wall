@@ -2183,11 +2183,8 @@ button.ws-play[aria-disabled='true'] {
 .lib > * {
   position: absolute;
 }
-.lib > .ws[hidden] {
-  display: none;
-}
 /* The songs page of a row takes the whole panel but the close button; the Library under it is hidden, not gone, so it keeps its scroll. */
-.lib.songs > :not(.w-songspage, .ws, .lib-close, .w-pop, .hover-tip) {
+.lib.songs > :not(.w-songspage, .chp, .lib-close, .w-pop, .hover-tip) {
   visibility: hidden;
 }
 .lib > .w-songspage {
@@ -2714,13 +2711,7 @@ button.ws-play[aria-disabled='true'] {
 .lib-slip > * {
   margin: 0;
 }
-/* A channel's page in the panel, as the songs page. */
-.lib > .ws {
-  left: 22px;
-  top: 14px;
-  width: 1116px;
-  height: 602px;
-}
+/* A channel's videos in the panel (the panel's own parts of that page are in channelpage.css). */
 .lib .wcp-list {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }

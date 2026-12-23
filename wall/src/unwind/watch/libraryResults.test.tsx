@@ -15,6 +15,7 @@ import { SAVED_KEY, type SavedItem } from './saved';
 import { useSearchHistory } from './searchHistory';
 import { closeWatchSearch, useWatchSearch } from './searchStore';
 import { resetWatch, useWatchStore } from './store';
+import { resetChannelBrowse } from './channelBrowse';
 import { WatchCard } from './WatchCard';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -88,6 +89,7 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem(SAVED_KEY, JSON.stringify(SAVED));
   resetWatch();
+  resetChannelBrowse();
   resetListView();
   closeWatchSearch();
   resetYoutubeStatus();
@@ -327,7 +329,7 @@ describe('pages, Escape and the way out', () => {
   it('a channel and a playlist open inside the panel, and Back returns to the same results and the button pressed', async () => {
     await find();
     await click(within(lib()!).getByLabelText('Open the channel Channel 1'));
-    expect($('.wcp-list, .wcp, .ws')).not.toBeNull();
+    expect($('.chp')).not.toBeNull();
     expect(lib()!.classList.contains('songs')).toBe(true);
     expect(document.querySelector('.w-card .wcp-list')).toBeNull();
     await click($('[aria-label^="Back"]'));

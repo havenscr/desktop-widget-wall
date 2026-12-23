@@ -4,6 +4,7 @@ import { FIVE_LINE, playFrom, queueList, setNote, setQueueRepeat, setQueueShuffl
 import { MUSIC_KEY, devCovers, useMusicLists, type MusicList } from '../../unwind/ytmusic/musicLists';
 import { devArts } from '../../unwind/ytmusic/model';
 import { useWatchStore } from '../../unwind/watch/store';
+import { LONG_CHANNEL, pageFigures, pageItems, pageLists, uploadCount } from './channelPage';
 
 /**
  * `youtube=` picks what the YouTube row in Tools shows (a development knob only):
@@ -31,7 +32,9 @@ import { useWatchStore } from '../../unwind/watch/store';
  * `wmix=` picks what Watch's mixed search finds besides its twelve videos: `full` (default: the Lofi Harbor channel and four
  * playlists, two of which show), `nochannel`, `noplaylists` or `nothing` (videos only). The words `nothing` find nothing at all.
  * `wchanpage=` (Watch's channel page): `slow` (the reads never answer: the loading lines), `busy` (the feed reads in the
- * page's first second are busy, the retry answers), `noplaylists` (the Playlists tab is empty), `emptylist` (with `wplay`, the
+ * page's first second are busy, the retry answers), `noplaylists` (the Playlists tab is empty), `manylists` (fifty), `huge` (640
+ * videos), `one` and `empty` (one video, none), `failpage` (the second page of videos fails once), `reading` (every page after
+ * the first stays out), `nouploads` (the uploads cannot be read), `nolength` (no lengths), `hidden` (no subscriber count), `emptylist` (with `wplay`, the
  * saved list is emptied while the video plays), `longname` (a very long channel name and big counts); any value draws the uploads' pictures.
  * `ytdetails=` picks own-playlist details: `ok` (default), `none`, `down` or `slow`.
  * `ytmusic=` seeds the Saved tab's lists (replacing what is stored): `none`, `few` (two), `full` (nine: a mix, curated
@@ -204,6 +207,8 @@ export function registerYoutubeMocks(): void {
     failing();
     // `wsongs=` with `youtube=out`: the songs page of a signed-out wall. The other states keep their drawn rows.
     if (!signedIn && new URLSearchParams(window.location.search).has('wsongs')) throw new Error('sign in again');
+    const onPage = pageItems(String(args?.playlistId), args?.pageToken, motif);
+    if (onPage) return onPage;
     if (lib() === 'slow') return never();
     if (lib() === 'gone') throw new Error('not found');
     if (lib() === 'empty') return { items: [], next: null };
@@ -347,16 +352,16 @@ export function registerYoutubeMocks(): void {
     const id = String(args?.id ?? '');
     if (!/^UCmockchannel\d{11}$/.test(id)) throw new Error('not found');
     if (chanPage() === 'slow') return never<YtChannel>();
-    if (chanPage() === 'longname') return { id, title: 'The Moebius Lofi Harbor Broadcasting Company of Late Night Synthwave and Rain', pic: null, subscribers: 123_000_000, videos: 12_340 };
-    return { id, title: id === MIXED_CHANNEL.id ? MIXED_CHANNEL.title : SONGS[chanNumber(id) % SONGS.length]![1], pic: null, subscribers: 1_200_000, videos: 340 };
+    if (chanPage() === 'longname') return { id, title: LONG_CHANNEL, pic: null, subscribers: 123_000_000, videos: 12_340 };
+    return { id, title: id === MIXED_CHANNEL.id ? MIXED_CHANNEL.title : SONGS[chanNumber(id) % SONGS.length]![1], pic: null, subscribers: chanPage() === 'hidden' ? null : 1_200_000, videos: uploadCount() };
   });
   mocks.set('wall2_youtube_channel_playlists', (args): YtChannelLists | Promise<YtChannelLists> => {
     if (!signedIn) throw new Error('sign in again');
     if (!/^UCmockchannel\d{11}$/.test(String(args?.id ?? ''))) throw new Error('invalid');
     if (chanPage() === 'slow') return never<YtChannelLists>();
     if (chanPage() === 'noplaylists') return { items: [], total: 0 };
-    const names: [string, number][] = [['Rainy window lofi', 84], ['Harbor nights', 41], ['Study with the tide', 63], ['Ferry rides', 22], ['Foggy mornings', 37], ['Best of 2026', 18]];
-    return { items: names.map(([title, count], i) => ({ id: `PLmockChanList${String(i).padStart(4, '0')}`, title, count, thumb: motif(60 + i) })), total: names.length };
+    const items = pageLists(motif);
+    return { items, total: items.length };
   });
   // A playlist search is its own call: it spends one search, and the same words again are free.
   const heardLists = new Set<string>();
@@ -385,7 +390,7 @@ export function registerYoutubeMocks(): void {
     return ids.map((id) => {
       const hash = Array.from(id).reduce((sum, char) => (sum * 33 + char.charCodeAt(0)) >>> 0, 0);
       const song = SONGS[hash % SONGS.length];
-      return { id, title: song[0], channel: song[1], channelId: mockChannelId(hash % SONGS.length), seconds: 150 + (hash % 240), views: 1000 + (hash % 900_000), published: mockDay(hash), thumb: motif(hash) } satisfies YtDetail;
+      return { id, title: song[0], channel: song[1], channelId: mockChannelId(hash % SONGS.length), seconds: 150 + (hash % 240), views: 1000 + (hash % 900_000), published: mockDay(hash), thumb: motif(hash), ...pageFigures(id) } satisfies YtDetail;
     });
   });
   // The play record: `ytplayed=` seeds it in a development build (`none`, or a count up to 12; default 6; the times are days back).
