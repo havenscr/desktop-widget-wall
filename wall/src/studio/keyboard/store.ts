@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { keyboardAbout, keyboardMusic, keyboardSet, keyboardStatus } from '../../bridge/keyboard';
 import { loadKeyboardWithSync, saveKeyboardWithSync } from '../../settings/settings';
 import { useLightSync } from '../lightsync/store';
-import type { KeyboardAbout, KeyboardChange, KeyboardStatus } from './model';
+import { withChange, type KeyboardAbout, type KeyboardChange, type KeyboardStatus } from './model';
 
 /** How often the chip reads the light program: music off, music on, and with the card open (its picture is live). */
 export const IDLE_POLL_MS = 5000;
@@ -33,7 +33,8 @@ interface KeyboardStore {
 const word = (e: unknown): string => (typeof e === 'string' ? e : 'failed');
 
 let changedAt = -Infinity;
-let queued: KeyboardChange = {};
+/** Waiting changes by what they change; hit settings each have their own place. */
+let queued = new Map<string, KeyboardChange>();
 let sending = false;
 let reading = false;
 
@@ -42,10 +43,9 @@ async function sendChanges(): Promise<void> {
   if (sending) return;
   sending = true;
   try {
-    for (let keys = Object.keys(queued) as (keyof KeyboardChange)[]; keys.length > 0; keys = Object.keys(queued) as (keyof KeyboardChange)[]) {
-      const { [keys[0]]: value, ...rest } = queued;
-      queued = rest;
-      await keyboardSet({ [keys[0]]: value }).catch(() => undefined);
+    for (let first = queued.entries().next().value; first; first = queued.entries().next().value) {
+      queued.delete(first[0]);
+      await keyboardSet(first[1]).catch(() => undefined);
       changedAt = Date.now();
     }
   } finally {
@@ -83,7 +83,7 @@ export const useKeyboard = create<KeyboardStore>((set, get) => ({
       const status = await keyboardStatus();
       const { status: had, busy, about } = get();
       const held = from - changedAt < HOLD_MS || sending;
-      const state = held && had?.state && status.state ? { ...had.state, frame: status.state.frame, playing: status.state.playing, problem: status.state.problem } : status.state;
+      const state = held && had?.state && status.state ? { ...had.state, frame: status.state.frame, playing: status.state.playing, problem: status.state.problem, hearing: status.state.hearing } : status.state;
       set({ status: { setUp: status.setUp, on: busy && had ? had.on : status.on, state } });
       if (status.state && about === null) set({ about: await keyboardAbout() });
     } catch {
@@ -106,8 +106,8 @@ export const useKeyboard = create<KeyboardStore>((set, get) => ({
     const { status } = get();
     if (!status?.state) return;
     changedAt = Date.now();
-    queued = { ...queued, ...c };
-    set({ status: { ...status, state: { ...status.state, ...c } } });
+    for (const [key, value] of Object.entries(c)) queued.set(key === 'opt' && c.opt ? `opt ${c.opt[0]} ${c.opt[1]}` : key, { [key]: value });
+    set({ status: { ...status, state: withChange(status.state, c) } });
     void sendChanges();
   },
   setWithSync(on) {
@@ -155,6 +155,6 @@ export function attachKeyboard(): () => void {
 
 export function resetKeyboard(): void {
   changedAt = -Infinity;
-  queued = {};
+  queued = new Map();
   useKeyboard.setState({ status: null, about: null, open: false, busy: false, failure: null, withSync: loadKeyboardWithSync() });
 }

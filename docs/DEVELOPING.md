@@ -225,14 +225,18 @@ keyboard itself and ships no such program. What `src-tauri/src/wall2_keyboard.rs
 
 - `GET /about`: `keys` (x, y, width of each key), `routines` and `music` (lists of id, name, one line).
 - `GET /state`: `look`, `palette`, `music`, `speed`, `tone`, `eggs_on`, `playing`, `paused`, `problem`, `frame` (one hue,
-  saturation, brightness triple per key, 0 to 255).
-- `POST /set`: one changed choice as JSON.
+  saturation, brightness triple per key, 0 to 255). Optional: `hits`, for each music effect a list of id, name, on (null
+  when it has no switch) and sensitivity (0 to 100, 50 is the usual), and `hearing`, how strong each of those is in the
+  sound now (0 to 1). Without `hits` the card shows no hit settings.
+- `POST /set`: one changed choice as JSON. A hit setting is `{ "opt": [effect, setting, value] }`, where the setting is the
+  hit's id for its switch, and that id with `_sens` for its sensitivity (`sens` for an effect with one slider).
 - `POST /music`: `{ "bands": [32 numbers, 0 to 255, or none for silence], "beat": milliseconds since the beat, or null }`,
   once per audio frame (about 30 a second), and twice a second in silence. The program goes back to its normal look by
   itself when these stop, so the wall has nothing to undo after a lock or a crash.
 
 The Keyboard switch starts a session of its own; Music sync starts one that ends with it (`follow`), unless the
-`wall2-keyboard-with-sync` key is `off`. Mocks: `?kb=off`, `on`, `down`, `paused`.
+`wall2-keyboard-with-sync` key is `off`. Mocks: `?kb=off`, `on`, `down`, `paused`, and
+`?kbhits=none` for a program without hit settings. The program finds snare and highs in the bands itself; the beat is the kick.
 
 ## Calendar (meet.json)
 

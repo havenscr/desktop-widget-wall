@@ -1,3 +1,4 @@
+import { withChange, type Hit, type KeyboardChange } from '../../studio/keyboard/model';
 import { mocks } from '../tauri';
 import { knob } from './long';
 
@@ -8,6 +9,7 @@ import { knob } from './long';
  *   ?kb=on       the music plays on it
  *   ?kb=down     set up, but the light program does not answer
  *   ?kb=paused   the light program is paused by hand
+ *   ?kbhits=none a light program from before the hit settings
  */
 const KEYS: [number, number, number][] = [
   [0, 0, 1], [1.5, 0, 1], [2.5, 0, 1], [3.5, 0, 1], [4.5, 0, 1], [5.75, 0, 1], [6.75, 0, 1], [7.75, 0, 1], [8.75, 0, 1], [10, 0, 1], [11, 0, 1], [12, 0, 1],
@@ -53,14 +55,18 @@ export function registerKeyboardMocks(): void {
   const kb = knob('kb');
   let on = kb === 'on';
   const state = { look: 'rain', palette: 'synthwave', music: 'rings', speed: 1.5, tone: 50, eggs_on: true, paused: kb === 'paused', problem: '' };
+  const three = (snare: boolean): Hit[] => [['kick', 'Kick', true, 50], ['snare', 'Snare', snare, 70], ['highs', 'Highs', false, 30]];
+  let hits: Record<string, readonly Hit[]> = { rings: three(true), bars: [['sens', 'Sensitivity', null, 50]], flood: three(false), muncher: three(false) };
   mocks.set('wall2_keyboard_status', () => ({
     setUp: kb !== null,
     on,
-    state: kb === null || kb === 'down' ? null : { ...state, playing: on, frame: frame(on) },
+    state: kb === null || kb === 'down' ? null : { ...state, playing: on, frame: frame(on), ...(knob('kbhits') === 'none' ? {} : { hits, hearing: on ? { kick: 0.64, snare: 0.38, highs: 0.22, sens: 0.7 } : {} }) },
   }));
   mocks.set('wall2_keyboard_about', () => (kb === null ? Promise.reject('not-set-up') : { keys: KEYS, routines: ROUTINES, music: MUSIC }));
   mocks.set('wall2_keyboard_set', (args) => {
-    Object.assign(state, args?.change);
+    const change = args?.change as KeyboardChange;
+    if (change.opt) hits = withChange({ ...state, playing: on, frame: [], hits }, change).hits ?? hits;
+    else Object.assign(state, change);
   });
   mocks.set('wall2_keyboard_music', (args) => {
     if (kb === null) throw 'not-set-up';

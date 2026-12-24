@@ -198,6 +198,76 @@ it('the card shows the live keyboard, picks looks, and closes on Escape and a cl
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+const withHits = () => {
+  const rows = [['kick', 'Kick', true, 50], ['snare', 'Snare', false, 50], ['highs', 'Highs', false, 50]];
+  program.hits = { rings: rows, bars: [['sens', 'Sensitivity', null, 50]] };
+  program.hearing = { kick: 0.4 };
+};
+const changes = () => sent('wall2_keyboard_set').map((c) => c.args?.change);
+
+it('each hit of the picked effect has a switch and a sensitivity, and a change shows at once', async () => {
+  withHits();
+  await show();
+  await openCard();
+  const snare = () => screen.getByRole('switch', { name: 'Rings reacts to snare' });
+  const slider = () => screen.getByLabelText('Snare sensitivity') as HTMLInputElement;
+  expect(snare().getAttribute('aria-checked')).toBe('false');
+  expect(slider().disabled).toBe(true);
+  fireEvent.click(snare());
+  expect(snare().getAttribute('aria-checked')).toBe('true');
+  expect(slider().disabled).toBe(false);
+  fireEvent.change(slider(), { target: { value: '80' } });
+  expect(slider().getAttribute('aria-valuetext')).toBe('touchy');
+  expect((screen.getByLabelText('Kick sensitivity') as HTMLInputElement).value).toBe('50');
+  await flush();
+  expect(changes()).toEqual([{ opt: ['rings', 'snare', true] }, { opt: ['rings', 'snare_sens', 80] }]);
+});
+
+it('two hits changed while one message is out both arrive, each with its newest value', async () => {
+  withHits();
+  await show();
+  await openCard();
+  holdSet = () => undefined;
+  const kick = screen.getByLabelText('Kick sensitivity');
+  fireEvent.change(kick, { target: { value: '40' } });
+  fireEvent.change(kick, { target: { value: '30' } });
+  fireEvent.click(screen.getByRole('switch', { name: 'Rings reacts to highs' }));
+  fireEvent.change(kick, { target: { value: '20' } });
+  const done = holdSet as () => void;
+  holdSet = null;
+  done();
+  await flush();
+  expect(changes()).toEqual([{ opt: ['rings', 'kick_sens', 40] }, { opt: ['rings', 'kick_sens', 20] }, { opt: ['rings', 'highs', true] }]);
+});
+
+it('Bars has one sensitivity and no switches, right after it is picked', async () => {
+  withHits();
+  await show();
+  await openCard();
+  fireEvent.click(screen.getByRole('button', { name: 'Bars' }));
+  expect(screen.queryByLabelText('Kick sensitivity')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Sensitivity'), { target: { value: '60' } });
+  await flush();
+  expect(changes()).toEqual([{ music: 'bars' }, { opt: ['bars', 'sens', 60] }]);
+});
+
+it('the hits and the looks without music take turns, and the card opens on the hits', async () => {
+  withHits();
+  await show();
+  await openCard();
+  expect(screen.queryByRole('button', { name: 'Arcade chase' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Looks without music: Pixel rain' }));
+  expect(screen.getByRole('button', { name: 'Arcade chase' })).toBeTruthy();
+  expect(screen.getByRole('switch', { name: 'Key effects' })).toBeTruthy();
+  expect(screen.queryByLabelText('Kick sensitivity')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'What it reacts to: Reacts to kick' }));
+  expect(screen.getByLabelText('Kick sensitivity')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Looks without music: Pixel rain' }));
+  fireEvent.keyDown(window, { key: 'Escape' });
+  await openCard();
+  expect(screen.getByLabelText('Kick sensitivity')).toBeTruthy();
+});
+
 it('a dragged slider sends the newest value, not every one, and never jumps back', async () => {
   await show();
   await openCard();

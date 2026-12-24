@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNo
 import { IconActivity, IconBolt, IconBulb, IconDeviceFloppy, IconEar, IconLeaf, IconRestore, IconWaveSine } from '@tabler/icons-react';
 import { tip } from '../../ui/HoverTip';
 import { audioBeats, useAudioStore } from '../../audio/store';
-import { COLOUR_BARS, DEFAULT_LIGHT_SYNC, INTENSITY_IDS, INTENSITY_NAME, INTENSITY_TIP, LIGHT_NAMES, driftOf, gainOf, isEdited, presetOf, releaseOf, resolvePalette, sensitivityOf, smoothOf, type Follow, type IntensityId } from './model';
+import { COLOUR_BARS, DEFAULT_LIGHT_SYNC, INTENSITY_IDS, INTENSITY_NAME, INTENSITY_TIP, LIGHT_NAMES, driftOf, gainOf, isEdited, presetOf, releaseOf, resolvePalette, sensitivityOf, sensitivityWords, smoothOf, type Follow, type IntensityId } from './model';
 import { newPreview, stepPreview } from './preview';
 import { coverNow, useLightSync } from './store';
 import { WithSync } from '../keyboard/KeyboardChip';
@@ -21,15 +21,11 @@ export function driftWords(driftMs: number): string {
 export function brightWords(floor: number, peak: number): string {
   return `${pct(floor)} to ${pct(peak)}%`;
 }
-/** Sensitivity as a word, calm to touchy. */
-export function sensitivityWords(sensitivity: number): string {
-  return sensitivity < 20 ? 'calm' : sensitivity < 40 ? 'gentle' : sensitivity < 60 ? 'steady' : sensitivity < 80 ? 'lively' : 'touchy';
-}
 export function flashWords(v: number): string {
   const p = pct(v);
   return p < 34 ? 'soft' : p < 67 ? 'medium' : p < 90 ? 'strong' : 'hard';
 }
-export { releaseOf, smoothOf };
+export { releaseOf, sensitivityWords, smoothOf };
 export function smoothWords(smooth: number): string {
   return smooth < 10 ? 'snappy' : smooth < 35 ? 'a little smooth' : smooth < 65 ? 'smooth' : 'very smooth';
 }

@@ -96,6 +96,10 @@ export function intensityOf(settings: LightSyncSettings, ui: Pick<LightsUi, 'col
 
 /** Sensitivity is one slider (0 to 100) that sets both band gains, 0.4 to 1.6 (the engine takes 0 to 2). */
 export const sensitivityOf = (gain: number) => Math.round(((gain - 0.4) / 1.2) * 100);
+/** Sensitivity as a word, calm to touchy. */
+export function sensitivityWords(sensitivity: number): string {
+  return sensitivity < 20 ? 'calm' : sensitivity < 40 ? 'gentle' : sensitivity < 60 ? 'steady' : sensitivity < 80 ? 'lively' : 'touchy';
+}
 export const gainOf = (sensitivity: number) => Math.round((0.4 + (sensitivity * 1.2) / 100) * 100) / 100;
 
 export const DEFAULT_LIGHT_SYNC: LightSyncSettings = {

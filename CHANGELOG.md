@@ -4,6 +4,7 @@
 
 - Keyboard music: with a keyboard light program on this PC (`keyboardLightsUrl` in `feeds.json`), Office moods gains a Keyboard chip. Its switch plays the music on the keyboard alone; its card shows the keyboard live and picks the looks.
 - Music sync also turns on the keyboard. The switch for that is in the light sync settings and on the Keyboard card, and is on by default.
+- The Keyboard card sets what each music effect reacts to: kick, snare and highs, each with a switch and a sensitivity. Bars has one sensitivity. The looks without music fold to one line, one click away.
 
 ## 1.0.2
 

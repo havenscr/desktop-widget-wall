@@ -3,6 +3,9 @@
 /** One key's color as the program sends it: hue 0 to 256, saturation and brightness 0 to 255. */
 export type Hsv = readonly [number, number, number];
 
+/** One part of the sound an effect may react to: its id, its name, whether it is on (null: it has no switch) and its sensitivity, 0 to 100. */
+export type Hit = readonly [string, string, boolean | null, number];
+
 export interface KeyboardState {
   look: string;
   palette: string;
@@ -18,6 +21,10 @@ export interface KeyboardState {
   /** Why the keyboard shows nothing, in the program's own words, or empty. */
   problem: string;
   frame: readonly Hsv[];
+  /** The hits of each music effect. A light program from before them sends none. */
+  hits?: Readonly<Record<string, readonly Hit[]>>;
+  /** How strong each hit is in the sound now, 0 to 1. Empty without music. */
+  hearing?: Readonly<Record<string, number>>;
 }
 
 export interface KeyboardStatus {
@@ -39,7 +46,24 @@ export interface KeyboardAbout {
 }
 
 /** One changed choice; the native side takes one at a time. */
-export type KeyboardChange = Partial<Pick<KeyboardState, 'look' | 'music' | 'speed' | 'tone' | 'eggs_on' | 'paused'>>;
+export type KeyboardChange = Partial<Pick<KeyboardState, 'look' | 'music' | 'speed' | 'tone' | 'eggs_on' | 'paused'>> & {
+  /** One hit setting of one effect: the effect, `kick` (its switch) or `kick_sens` (its sensitivity), and the value. */
+  opt?: readonly [string, string, boolean | number];
+};
+
+/** The state with one change in it, as the program will report it. */
+export function withChange(s: KeyboardState, { opt, ...plain }: KeyboardChange): KeyboardState {
+  const next = { ...s, ...plain };
+  if (!opt || !s.hits?.[opt[0]]) return next;
+  const [effect, setting, to] = opt;
+  const hits = s.hits[effect].map((h): Hit => {
+    if (typeof to === 'boolean') return h[0] === setting ? [h[0], h[1], to, h[3]] : h;
+    return sensOf(h[0]) === setting ? [h[0], h[1], h[2], to] : h;
+  });
+  return { ...next, hits: { ...s.hits, [effect]: hits } };
+}
+/** The setting that holds a hit's sensitivity. An effect with one slider for all of the sound calls it `sens`. */
+export const sensOf = (hit: string): string => (hit === 'sens' ? 'sens' : `${hit}_sens`);
 
 export const SPEED_MIN = 0.25;
 export const SPEED_MAX = 3;

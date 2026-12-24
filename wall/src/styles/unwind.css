@@ -6282,13 +6282,51 @@ button.sp-qrow:hover {
 .w-sheet.ls-sheet:has(.ls-kb) {
   height: 548px;
 }
+/* What the effect reacts to: a switch, the hit's name, its sensitivity and that as a word. */
+.kb-hit {
+  display: grid;
+  grid-template-columns: 52px 58px minmax(0, 1fr) 62px;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+}
+.kb-hit.off :is(.ls-label, .ln-track, .ls-value) {
+  opacity: 0.5;
+}
+.kb-hit input:disabled {
+  cursor: default;
+}
+.kb-hits .ls-level {
+  transition: width 0.12s linear;
+}
+/* A folded part of the card: what is picked in it, and a chevron. */
+.kb-fold {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--r-pill);
+  color: var(--dim);
+  font: 500 var(--fs-16)/1.2 var(--body);
+  cursor: pointer;
+}
+.kb-looks + .kb-fold {
+  padding-left: 0;
+}
+.kb-fold:hover {
+  color: var(--tx);
+}
 /* The option's words on the left, its switch at the right edge as in the card heads. */
 .ls-kb .ls-sw,
-.kb-looks + .ls-sw {
+:is(.kb-looks, .kb-hits) + .ls-sw {
   justify-content: space-between;
   color: var(--tx);
 }
-.kb-looks + .ls-sw {
+:is(.kb-looks, .kb-hits) + .ls-sw {
   min-height: 40px;
 }
 .kb-card button:focus-visible,
