@@ -5,6 +5,8 @@ import { audioBeats, useAudioStore } from '../../audio/store';
 import { COLOUR_BARS, DEFAULT_LIGHT_SYNC, INTENSITY_IDS, INTENSITY_NAME, INTENSITY_TIP, LIGHT_NAMES, driftOf, gainOf, isEdited, presetOf, releaseOf, resolvePalette, sensitivityOf, smoothOf, type Follow, type IntensityId } from './model';
 import { newPreview, stepPreview } from './preview';
 import { coverNow, useLightSync } from './store';
+import { WithSync } from '../keyboard/KeyboardChip';
+import { useKeyboard } from '../keyboard/store';
 
 /** The sheet heading on the Lights side. */
 export const LIGHTS_TITLE = 'Light sync';
@@ -226,6 +228,7 @@ export function LightsPanel() {
   const s = useLightSync((st) => st.settings);
   const ui = useLightSync((st) => st.ui);
   const set = useLightSync.getState().setSettings;
+  const keyboard = useKeyboard((st) => st.status?.setUp === true);
   const root = useRef<HTMLDivElement>(null);
   useLive(root);
   const barsAt = Math.max(0, COLOUR_BARS.indexOf(ui.colourBars));
@@ -294,6 +297,11 @@ export function LightsPanel() {
           </div>
         </div>
       </Card>
+      {keyboard && (
+        <section className="ls-card ls-kb" data-part="lights-keyboard">
+          <WithSync id="ls-with-sync" />
+        </section>
+      )}
     </div>
   );
 }

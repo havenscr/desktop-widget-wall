@@ -1,0 +1,160 @@
+import { create } from 'zustand';
+import { keyboardAbout, keyboardMusic, keyboardSet, keyboardStatus } from '../../bridge/keyboard';
+import { loadKeyboardWithSync, saveKeyboardWithSync } from '../../settings/settings';
+import { useLightSync } from '../lightsync/store';
+import type { KeyboardAbout, KeyboardChange, KeyboardStatus } from './model';
+
+/** How often the chip reads the light program: music off, music on, and with the card open (its picture is live). */
+export const IDLE_POLL_MS = 5000;
+export const ON_POLL_MS = 2000;
+export const CARD_POLL_MS = 120;
+/** A choice just made holds this long against a read that left before it. */
+export const HOLD_MS = 700;
+
+interface KeyboardStore {
+  status: KeyboardStatus | null;
+  about: KeyboardAbout | null;
+  /** The card is open. */
+  open: boolean;
+  /** A start or stop is out. */
+  busy: boolean;
+  /** The fixed word of the last failed start or stop. */
+  failure: string | null;
+  /** Music sync also turns on the keyboard. On by default. */
+  withSync: boolean;
+  poll: () => Promise<void>;
+  setOpen: (open: boolean) => void;
+  /** The chip's switch: music on the keyboard by itself, whatever Music sync does. */
+  toggle: () => Promise<void>;
+  change: (c: KeyboardChange) => void;
+  setWithSync: (on: boolean) => void;
+}
+
+const word = (e: unknown): string => (typeof e === 'string' ? e : 'failed');
+
+let changedAt = -Infinity;
+let queued: KeyboardChange = {};
+let sending = false;
+let reading = false;
+
+/** One change at a time, the newest value of each: a dragged slider never piles up. */
+async function sendChanges(): Promise<void> {
+  if (sending) return;
+  sending = true;
+  try {
+    for (let keys = Object.keys(queued) as (keyof KeyboardChange)[]; keys.length > 0; keys = Object.keys(queued) as (keyof KeyboardChange)[]) {
+      const { [keys[0]]: value, ...rest } = queued;
+      queued = rest;
+      await keyboardSet({ [keys[0]]: value }).catch(() => undefined);
+      changedAt = Date.now();
+    }
+  } finally {
+    sending = false;
+  }
+}
+
+/** Starts or stops the music, then reads what is true. */
+async function music(on: boolean, follow: boolean): Promise<void> {
+  if (useKeyboard.getState().busy) return;
+  useKeyboard.setState({ busy: true, failure: null });
+  try {
+    await keyboardMusic(on, follow);
+  } catch (e) {
+    // Without a keyboard set up, Music sync alone is what was asked for.
+    if (word(e) !== 'not-set-up') useKeyboard.setState({ failure: word(e) });
+  } finally {
+    useKeyboard.setState({ busy: false });
+  }
+  await useKeyboard.getState().poll();
+}
+
+export const useKeyboard = create<KeyboardStore>((set, get) => ({
+  status: null,
+  about: null,
+  open: false,
+  busy: false,
+  failure: null,
+  withSync: loadKeyboardWithSync(),
+  async poll() {
+    if (reading) return;
+    reading = true;
+    const from = Date.now();
+    try {
+      const status = await keyboardStatus();
+      const { status: had, busy, about } = get();
+      const held = from - changedAt < HOLD_MS || sending;
+      const state = held && had?.state && status.state ? { ...had.state, frame: status.state.frame, playing: status.state.playing, problem: status.state.problem } : status.state;
+      set({ status: { setUp: status.setUp, on: busy && had ? had.on : status.on, state } });
+      if (status.state && about === null) set({ about: await keyboardAbout() });
+    } catch {
+      /* the next read tries again */
+    } finally {
+      reading = false;
+    }
+  },
+  setOpen(open) {
+    set({ open });
+    if (open) {
+      useLightSync.setState({ stripOpen: false, customOpen: false });
+      void get().poll();
+    }
+  },
+  async toggle() {
+    await music(get().status?.on !== true, false);
+  },
+  change(c) {
+    const { status } = get();
+    if (!status?.state) return;
+    changedAt = Date.now();
+    queued = { ...queued, ...c };
+    set({ status: { ...status, state: { ...status.state, ...c } } });
+    void sendChanges();
+  },
+  setWithSync(on) {
+    set({ withSync: on });
+    saveKeyboardWithSync(on);
+    // Turned on while Music sync runs: it applies now. Turned off, this session plays on until sync ends.
+    if (on && useLightSync.getState().status?.running === true && get().status?.on === false) void music(true, true);
+  },
+}));
+
+// Music sync just started: the keyboard joins, unless it already plays by itself. The native side ends it with sync.
+useLightSync.subscribe((s, prev) => {
+  if (prev.starting && !s.starting && s.failure === null) {
+    const k = useKeyboard.getState();
+    if (k.withSync && k.status?.on !== true && k.status?.setUp !== false) void music(true, true);
+  }
+  // Sync ended: read soon, so the chip goes dark with it.
+  if (prev.status?.running === true && s.status?.running !== true) setTimeout(() => void useKeyboard.getState().poll(), 300);
+  if ((s.stripOpen && !prev.stripOpen) || (s.customOpen && !prev.customOpen)) useKeyboard.setState({ open: false });
+});
+
+/** The chip mounts: it reads now, then at the pace of what shows. A wall with no keyboard set up reads once. Returns the cleanup. */
+export function attachKeyboard(): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let gone = false;
+  const next = (): void => {
+    const { open, status } = useKeyboard.getState();
+    if (gone || status?.setUp === false) return;
+    timer = setTimeout(run, open ? CARD_POLL_MS : status?.on ? ON_POLL_MS : IDLE_POLL_MS);
+  };
+  const run = (): void => void useKeyboard.getState().poll().then(next);
+  run();
+  const off = useKeyboard.subscribe((s, prev) => {
+    if (s.open === prev.open) return;
+    clearTimeout(timer);
+    next();
+  });
+  return () => {
+    gone = true;
+    clearTimeout(timer);
+    off();
+    useKeyboard.setState({ open: false });
+  };
+}
+
+export function resetKeyboard(): void {
+  changedAt = -Infinity;
+  queued = {};
+  useKeyboard.setState({ status: null, about: null, open: false, busy: false, failure: null, withSync: loadKeyboardWithSync() });
+}

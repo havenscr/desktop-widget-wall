@@ -20,6 +20,8 @@ import {
 import { useMoodsPolling } from './useMoodsPolling';
 import { CustomPicker, PaletteStrip, SyncChip } from './SyncChip';
 import { useLightSync } from './lightsync/store';
+import { KeyboardCard, KeyboardChip } from './keyboard/KeyboardChip';
+import { useKeyboard } from './keyboard/store';
 
 const LABEL_WORD = 'Office moods';
 /** The label pill's own parts: 9 px of padding each side, the 18 px bulb and its 8 px gap, letter spacing 3 px. */
@@ -130,6 +132,7 @@ export function OfficeMoods() {
   const applying = useHome((s) => s.applying);
   const moodFail = useHome((s) => s.moodFail);
   const sticky = useHome((s) => s.sticky);
+  const keyboard = useKeyboard((s) => s.status?.setUp === true);
   useMoodsPolling();
   const restNow = useWatchRest((s) => s.rest);
   const row = rowModel({ moods, moodsWord, applying, moodFail, sticky });
@@ -150,10 +153,10 @@ export function OfficeMoods() {
     const body = cs.getPropertyValue('--body').trim() || 'sans-serif';
     const disp = cs.getPropertyValue('--disp').trim() || 'sans-serif';
     const m = measure(row, body, disp);
-    const next = fitMoodRow(m.names, m.label, m.off, m.back, SYNC_WIDTH);
+    const next = fitMoodRow(m.names, m.label, m.off, m.back, SYNC_WIDTH, keyboard ? SYNC_WIDTH : 0);
     setFit((f) => (f.label === next.label && f.cap === next.cap && f.backIcon === next.backIcon && f.offIcon === next.offIcon && f.clip === next.clip ? f : next));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, fontsAt]);
+  }, [key, fontsAt, keyboard]);
 
   if (!row) return <div className="u-office-slot" data-slot="office-lights" aria-hidden="true" />;
 
@@ -183,6 +186,8 @@ export function OfficeMoods() {
         {/* After the chip in DOM order, so Tab goes from the label and the switch into the menu it opened. */}
         <PaletteStrip />
         <CustomPicker />
+        <KeyboardChip />
+        <KeyboardCard />
         <div className="u-mood-run" data-clip={fit.clip ? 'true' : undefined}>
         {row.chips.map((c) => (
           <Chip key={c.id ?? 'office-off'} chip={c} row={row} cap={fit.cap} iconOnly={c.id === null && fit.offIcon} onClick={() => click(c)} />
