@@ -592,6 +592,10 @@ describe('the vibe back layer', () => {
     expect(zOf(c, '.u-wing')).toBeLessThan(line);
     // Next up still rides over the cards.
     expect(zOf(c, '.u-nu')).toBeGreaterThan(zOf(c, '.u-card'));
+    // An open card of the Office moods row is over the Watch list and Next up.
+    const openRow = Number(c.match(/\.u-office-slot:has\(\.kb-card, \.u-custom\)\s*\{\s*z-index:\s*(\d+)/)![1]);
+    expect(openRow).toBeGreaterThan(zOf(c, '.u-right'));
+    expect(openRow).toBeGreaterThan(zOf(c, '.u-nu'));
     // Every word and control on Listen and the frame is above the grain.
     for (const sel of ['.rail', '.clk', '.u-np', '.u-artist', '.u-transport', '.u-src', '.u-progress', '.u-listen-gear', '.u-video']) {
       expect(zOf(c, sel), sel).toBeGreaterThan(sheetZ);

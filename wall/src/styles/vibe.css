@@ -59,6 +59,11 @@
 .stage:has(.vibe-front) .u-nu {
   z-index: 7;
 }
+/* An open card of the Office moods row (Keyboard, or the custom colors) reaches up over the Watch list and Next up. The lift above makes the
+   row a layer of its own, so the card's z-index counts only inside it: the whole row goes on top while one is open. */
+.stage:has(.vibe-front) .u-office-slot:has(.kb-card, .u-custom) {
+  z-index: 8;
+}
 .stage:has(.vibe-front) :is(.u-work:not(:has(.day-drawer, .agents-today)), .rib-line) {
   z-index: 4;
 }
