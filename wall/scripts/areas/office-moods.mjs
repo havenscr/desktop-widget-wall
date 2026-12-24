@@ -264,6 +264,7 @@ export default {
       gstate('the palette strip open', 'office=six&officeoff=offered&officemood=relax', ['Synthwave', 'Album art', 'Wall sky', 'Office mood', 'Electric Sheep', 'Neon City', 'Zen Tide', 'Your own'], '[data-part="sync-main"]'),
       gstate('keyboard set up, the chip beside Music sync', 'office=desk&officeoff=offered&officemood=gaming&kb=off', ['Music sync', 'Keyboard', 'Gaming']),
       gstate('the Keyboard card open, music on it', 'office=desk&officeoff=offered&officemood=gaming&kb=on', ['With music', 'Rings', 'Muncher', 'No music', 'Pixel rain', 'Light or dark'], '[data-part="keyboard-main"]'),
+      gstate('the Keyboard card open over the Watch list', 'office=desk&officeoff=offered&officemood=gaming&kb=on&watch=mock&wtab=watch', ['Follow the beat', 'Music sync also turns on the keyboard'], '[data-part="keyboard-main"]'),
       gstate('the keyboard light program is not running', 'office=desk&officeoff=offered&officemood=gaming&kb=down', ['The keyboard light program is not running.'], '[data-part="keyboard-main"]'),
       gstate('the Keyboard chip beside twelve moods', 'office=twelve&officeoff=offered&officemood=brightDesk&kb=on', ['Keyboard'], undefined, [ROW, '[data-mood="off"]']),
       gstate('a click on Off', 'office=six&officeoff=offered&officemood=relax', ['Office lights are off.'], '[data-mood="off"]'),
