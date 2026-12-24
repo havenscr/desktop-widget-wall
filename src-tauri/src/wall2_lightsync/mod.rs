@@ -632,12 +632,12 @@ pub(crate) fn publish(bands: &[u8]) {
     slot.bands.extend_from_slice(bands);
 }
 
-fn latest_frame() -> Option<(u64, Vec<u8>)> {
+pub(crate) fn latest_frame() -> Option<(u64, Vec<u8>)> {
     let slot = lock(&SLOT);
     Some((slot.seq, slot.bands.clone()))
 }
 
-fn os_locked() -> bool {
+pub(crate) fn os_locked() -> bool {
     #[cfg(windows)]
     {
         crate::display_watch::session_locked()
@@ -1876,7 +1876,7 @@ mod tests {
         let emit_at = lib.find(concat!("app.emit(\"audio-", "levels\", &levels)")).expect("emit");
         assert!(gate < publish_at && publish_at < emit_at);
         assert!(lib[publish_at..emit_at].contains(concat!("if !push", " {")), "nothing is emitted unless the visualizer asked");
-        assert!(lib.contains(concat!("let sync = wall2_lightsync::", "sync_on();")));
+        assert!(lib.contains(concat!("let sync = wall2_lightsync::", "sync_on() || wall2_keyboard::on();")), "the keyboard needs the analysis too");
     }
 
     #[test]

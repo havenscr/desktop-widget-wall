@@ -78,11 +78,12 @@ export interface Fit {
  * the largest shared width that fits (long names shrink first), never under `NAME_MIN` of text. 4. Else As before
  * becomes its arrow alone (`ICON_CHIP` wide). 5. Else Off does too. 6. Else the slot clips its left edge. Mood chips never go under 76 px.
  * `syncWidth` is the Music sync chip's fixed width (`SYNC_WIDTH`, 0 when it is not drawn); it never shrinks.
+ * `keyboardWidth` is the Keyboard chip's, drawn like it (0 when no keyboard is set up).
  */
-export function fitMoodRow(nameWidths: readonly number[], labelWidth: number, offWidth: number, backWidth = 0, syncWidth = 0): Fit {
+export function fitMoodRow(nameWidths: readonly number[], labelWidth: number, offWidth: number, backWidth = 0, syncWidth = 0, keyboardWidth = 0): Fit {
   const parts = (cap: number, label: boolean, off: number, back: number): number => {
     const chips = nameWidths.map((w) => CHIP_FIXED + Math.ceil(Math.min(w, cap)));
-    const items = [...(syncWidth > 0 ? [syncWidth] : []), ...chips, ...(off > 0 ? [off] : []), ...(back > 0 ? [back] : [])];
+    const items = [...(syncWidth > 0 ? [syncWidth] : []), ...(keyboardWidth > 0 ? [keyboardWidth] : []), ...chips, ...(off > 0 ? [off] : []), ...(back > 0 ? [back] : [])];
     const body = items.reduce((a, b) => a + b, 0) + Math.max(0, items.length - 1 + (label ? 1 : 0)) * ROW_GAP;
     return body + (label ? labelWidth + LABEL_MARGIN : 0);
   };

@@ -217,6 +217,23 @@ the card as unavailable. Features that need an outside service stay hidden or in
 config exists, so a fresh install runs with nothing configured. Add new connectors the same
 way: no default address, no secret in the repository.
 
+## Keyboard lights
+
+`keyboardLightsUrl` in `feeds.json` points at a light program on the same PC, loopback only (`http://127.0.0.1:<port>`,
+port 1024 or higher; anything else counts as not set up, and the Keyboard chip stays hidden). The wall never talks to a
+keyboard itself and ships no such program. What `src-tauri/src/wall2_keyboard.rs` expects of it:
+
+- `GET /about`: `keys` (x, y, width of each key), `routines` and `music` (lists of id, name, one line).
+- `GET /state`: `look`, `palette`, `music`, `speed`, `tone`, `eggs_on`, `playing`, `paused`, `problem`, `frame` (one hue,
+  saturation, brightness triple per key, 0 to 255).
+- `POST /set`: one changed choice as JSON.
+- `POST /music`: `{ "bands": [32 numbers, 0 to 255, or none for silence], "beat": milliseconds since the beat, or null }`,
+  once per audio frame (about 30 a second), and twice a second in silence. The program goes back to its normal look by
+  itself when these stop, so the wall has nothing to undo after a lock or a crash.
+
+The Keyboard switch starts a session of its own; Music sync starts one that ends with it (`follow`), unless the
+`wall2-keyboard-with-sync` key is `off`. Mocks: `?kb=off`, `on`, `down`, `paused`.
+
 ## Calendar (meet.json)
 
 `wall2_connections` (Rust, `wall2_feeds.rs`) reports nine booleans (tasks, home, agents, brief, calendar, sonos, keylights, share, stagepop) of what is set up, from the files above and the share key and pairing token credentials; never an address or a secret. Present means set up, not valid, and unknown (before the first read, a failed read, a failed credential read) means set up. The store is `wall/src/settings/connections.ts`; nothing hides on it yet.

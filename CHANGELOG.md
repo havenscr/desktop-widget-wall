@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Keyboard music: with a keyboard light program on this PC (`keyboardLightsUrl` in `feeds.json`), Office moods gains a Keyboard chip. Its switch plays the music on the keyboard alone; its card shows the keyboard live and picks the looks.
+- Music sync also turns on the keyboard. The switch for that is in the light sync settings and on the Keyboard card, and is on by default.
+
 ## 1.0.2
 
 The first public release of Ridgeline, a Windows dashboard for a wide strip display.

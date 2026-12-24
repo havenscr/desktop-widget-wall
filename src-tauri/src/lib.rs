@@ -75,6 +75,7 @@ mod wall2_desk;
 mod wall2_desk_token;
 mod wall2_studio;
 mod wall2_musiclights;
+mod wall2_keyboard;
 mod wall2_lightsync;
 mod wall2_meet;
 mod wall2_oauth;
@@ -583,7 +584,7 @@ fn run_audio_capture(
 
         // The light sync needs the analysis even when nobody is drawing; the emit below stays tied to the visualizer.
         let push = audio_push_active();
-        let sync = wall2_lightsync::sync_on();
+        let sync = wall2_lightsync::sync_on() || wall2_keyboard::on();
         if !push && !sync {
             // Nobody is drawing and no light sync runs: hidden, locked, displays off, or a mode that
             // ignores audio. Mark the ring read so nothing stale is analyzed
@@ -2893,6 +2894,10 @@ pub fn run() {
             wall2_lightsync::wall2_lightsync_stop,
             wall2_lightsync::wall2_lightsync_stop_all,
             wall2_lightsync::wall2_huesync_open,
+            wall2_keyboard::wall2_keyboard_status,
+            wall2_keyboard::wall2_keyboard_about,
+            wall2_keyboard::wall2_keyboard_set,
+            wall2_keyboard::wall2_keyboard_music,
             wall2_studio::wall2_office_off,
             wall2_studio::wall2_office_mood_nudge,
             wall2_musiclights::wall2_music_lights,
@@ -2966,6 +2971,7 @@ pub fn run() {
                             wall2_power::shutdown();
                             wall2_signals::shutdown();
                             wall2_lightsync::shutdown();
+                            wall2_keyboard::shutdown();
                             app.exit(0);
                         }
                         _ => {}
@@ -3032,6 +3038,7 @@ pub fn run() {
                     wall2_power::shutdown();
                     wall2_signals::shutdown();
                     wall2_lightsync::shutdown();
+                    wall2_keyboard::shutdown();
                 }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

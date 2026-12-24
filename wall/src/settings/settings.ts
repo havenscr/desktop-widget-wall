@@ -213,6 +213,23 @@ export function loadLightSync(storage: Pick<Storage, 'getItem'> | null = safeSto
   return out;
 }
 
+/** Whether Music sync also turns on the keyboard: on unless it was turned off here. */
+export const KEYBOARD_WITH_SYNC_KEY = 'wall2-keyboard-with-sync';
+export function loadKeyboardWithSync(storage: Pick<Storage, 'getItem'> | null = safeStorage()): boolean {
+  try {
+    return storage?.getItem(KEYBOARD_WITH_SYNC_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+export function saveKeyboardWithSync(on: boolean, storage: Pick<Storage, 'setItem'> | null = safeStorage()): void {
+  try {
+    storage?.setItem(KEYBOARD_WITH_SYNC_KEY, on ? 'on' : 'off');
+  } catch {
+    /* a full or blocked store: the choice lasts until the page closes */
+  }
+}
+
 export function saveLightSync(choice: LightSyncChoice, storage: Pick<Storage, 'setItem'> | null = safeStorage()): void {
   try {
     storage?.setItem(LIGHT_SYNC_KEY, JSON.stringify({ ...choice, version: LIGHT_SYNC_VERSION }));

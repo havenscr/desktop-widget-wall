@@ -22,6 +22,8 @@ import { useAskMidnight } from './ask/AskChat';
 import { applyFreshExtras } from './settings/extras';
 import { startConnections } from './settings/connections';
 import { useYtmHealthPoll, useYtmSearch } from './unwind/ytmusic/ytmSearchStore';
+// Loaded for its side effect: Music sync started from any page also turns on the keyboard.
+import './studio/keyboard/store';
 import { useDiscover, useDiscoverHealthPoll } from './unwind/ytmusic/discoverStore';
 
 export function App() {
