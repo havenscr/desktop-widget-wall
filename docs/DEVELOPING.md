@@ -228,15 +228,22 @@ keyboard itself and ships no such program. What `src-tauri/src/wall2_keyboard.rs
   saturation, brightness triple per key, 0 to 255). Optional: `hits`, for each music effect a list of id, name, on (null
   when it has no switch) and sensitivity (0 to 100, 50 is the usual), and `hearing`, how strong each of those is in the
   sound now (0 to 1). Without `hits` the card shows no hit settings.
+- For the Keyboard page in Tools, all optional (the page leaves out what is missing). `GET /about`: `palettes` (id, name,
+  colors), `options` (for each look, music effect and key effect a list of id, name, kind (`color`, `range` or `switch`),
+  usual value, and for a range its lowest, highest and step), `eggs` (the key effects: id, name, one line, whether it can
+  be tried, and a few words for one without settings) and `eggs_note`. `GET /state`: `bright` and `depth` (0 to 1), `eggs`
+  (on or off by id) and `options` (the values, by look or effect).
 - `POST /set`: one changed choice as JSON. A hit setting is `{ "opt": [effect, setting, value] }`, where the setting is the
-  hit's id for its switch, and that id with `_sens` for its sensitivity (`sens` for an effect with one slider).
+  hit's id for its switch, and that id with `_sens` for its sensitivity (`sens` for an effect with one slider). Any other
+  setting goes the same way, a color as `#rrggbb`. A key effect goes as `{ "eggs": { id: true or false } }`.
 - `POST /music`: `{ "bands": [32 numbers, 0 to 255, or none for silence], "beat": milliseconds since the beat, or null }`,
   once per audio frame (about 30 a second), and twice a second in silence. The program goes back to its normal look by
   itself when these stop, so the wall has nothing to undo after a lock or a crash.
 
 The Keyboard switch starts a session of its own; Music sync starts one that ends with it (`follow`), unless the
 `wall2-keyboard-with-sync` key is `off`. Mocks: `?kb=off`, `on`, `down`, `paused`, and
-`?kbhits=none` for a program without hit settings. The program finds snare and highs in the bands itself; the beat is the kick.
+`?kbhits=none` for a program without hit settings and without what the Tools page needs. `?kblook=<id>` and
+`?kbmusic=<id>` pick what it starts with, and `?tools=keyboard` opens the page. The program finds snare and highs in the bands itself; the beat is the kick.
 
 ## Calendar (meet.json)
 

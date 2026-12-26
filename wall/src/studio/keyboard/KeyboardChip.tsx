@@ -1,5 +1,6 @@
-import { IconAlertTriangle, IconChevronDown, IconKeyboard, IconLoader2, IconWaveform } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal, IconAlertTriangle, IconChevronDown, IconKeyboard, IconLoader2, IconWaveform } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useToolsStore } from '../../tools/store';
 import { tip } from '../../ui/HoverTip';
 import { sensitivityWords } from '../lightsync/model';
 import { SPEED_MAX, SPEED_MIN, css, lookSwatch, sensOf, trouble, type Choice, type Hit } from './model';
@@ -13,7 +14,13 @@ export function KeyboardChip() {
   const failure = useKeyboard((s) => s.failure);
   const busy = useKeyboard((s) => s.busy);
   const open = useKeyboard((s) => s.open);
-  useEffect(() => attachKeyboard(), []);
+  useEffect(() => {
+    const detach = attachKeyboard();
+    return () => {
+      detach();
+      useKeyboard.setState({ open: false });
+    };
+  }, []);
   if (!status?.setUp) return null;
   const wrong = trouble({ status, failure });
   const lit = status.on;
@@ -50,7 +57,7 @@ export function KeyboardChip() {
 }
 
 /** The keyboard as it is lit now. */
-function Picture() {
+export function Picture() {
   const keys = useKeyboard((s) => s.about?.keys);
   const frame = useKeyboard((s) => s.status?.state?.frame);
   if (!keys || !frame) return null;
@@ -65,7 +72,7 @@ function Picture() {
   );
 }
 
-function Looks({ label, list, picked, onPick }: { label: string; list: readonly Choice[]; picked: string; onPick: (id: string) => void }) {
+export function Looks({ label, list, picked, onPick }: { label: string; list: readonly Choice[]; picked: string; onPick: (id: string) => void }) {
   return (
     <div className="kb-looks" role="group" aria-label={label}>
       {list.map(([id, name, line]) => (
@@ -96,7 +103,7 @@ export function WithSync({ id }: { id: string }) {
   return <KeyboardSwitch id={id} label={WITH_SYNC_WORDS} on={on} note={on ? 'Click to let Music sync play on the room lights only.' : 'Click to let Music sync turn on the keyboard too.'} onClick={() => useKeyboard.getState().setWithSync(!on)} />;
 }
 
-function Slide({ id, label, min, max, step, usual, value, words, note, onChange }: { id: string; label: string; min: number; max: number; step: number; usual: number; value: number; words: string; note: string; onChange: (v: number) => void }) {
+export function Slide({ id, label, min, max, step, usual, value, words, note, onChange }: { id: string; label: string; min: number; max: number; step: number; usual: number; value: number; words: string; note: string; onChange: (v: number) => void }) {
   const at = (v: number) => `${((v - min) / (max - min)) * 100}%`;
   return (
     <div className="ls-row">
@@ -119,7 +126,7 @@ const HIT_NOTE: Record<string, string> = {
 };
 
 /** What the picked effect reacts to: a switch and a sensitivity for each hit, the soft bar being how strong it is now. An effect that shows all of the sound has one slider. */
-function Hits({ effect, name, hits }: { effect: string; name: string; hits: readonly Hit[] }) {
+export function Hits({ effect, name, hits }: { effect: string; name: string; hits: readonly Hit[] }) {
   const hearing = useKeyboard((s) => s.status?.state?.hearing);
   const { change } = useKeyboard.getState();
   return (
@@ -231,9 +238,22 @@ export function KeyboardCard() {
           <Group icon={<IconKeyboard size={20} aria-hidden="true" />} title="No music" aside={hits && !quiet ? <Fold part="keyboard-quiet-fold" label="Looks without music" words={nameOf(about.routines, s.look)} onOpen={() => setQuiet(true)} /> : <KeyboardSwitch id="kb-keys" label="Key effects" on={s.eggs_on} note="Backspace, Escape and the other keys that light up when pressed." onClick={() => change({ eggs_on: !s.eggs_on })} />}>
             {(!hits || quiet) && <Looks label="Look without music" list={about.routines} picked={s.look} onPick={(look) => change({ look })} />}
           </Group>
-          <section className="ls-card">
+          <section className="ls-card kb-foot">
             <Slide id="kb-tone" label="Light or dark" min={0} max={100} step={1} usual={50} value={s.tone} words={String(Math.round(s.tone))} note="50 is the look as made. Lower dims the whole keyboard, higher moves the colors toward white." onChange={(tone) => change({ tone })} />
             <Slide id="kb-speed" label="Speed" min={SPEED_MIN} max={SPEED_MAX} step={0.05} usual={1} value={s.speed} words={`${s.speed.toFixed(2).replace(/0$/, '')}x`} note="How fast the look moves." onChange={(speed) => change({ speed })} />
+            <button
+              type="button"
+              className="kb-all"
+              data-part="keyboard-all"
+              onClick={() => {
+                useKeyboard.getState().setOpen(false);
+                useToolsStore.getState().openDrawer('keyboard');
+              }}
+              {...tip('Opens the Keyboard page in Tools: colors, brightness, key effects and the settings of each look')}
+            >
+              <IconAdjustmentsHorizontal size={18} stroke={2} aria-hidden="true" />
+              All settings
+            </button>
           </section>
         </>
       )}

@@ -16,6 +16,8 @@ interface KeyboardStore {
   about: KeyboardAbout | null;
   /** The card is open. */
   open: boolean;
+  /** The Keyboard page in Tools shows. */
+  page: boolean;
   /** A start or stop is out. */
   busy: boolean;
   /** The fixed word of the last failed start or stop. */
@@ -24,6 +26,7 @@ interface KeyboardStore {
   withSync: boolean;
   poll: () => Promise<void>;
   setOpen: (open: boolean) => void;
+  setPage: (page: boolean) => void;
   /** The chip's switch: music on the keyboard by itself, whatever Music sync does. */
   toggle: () => Promise<void>;
   change: (c: KeyboardChange) => void;
@@ -72,6 +75,7 @@ export const useKeyboard = create<KeyboardStore>((set, get) => ({
   status: null,
   about: null,
   open: false,
+  page: false,
   busy: false,
   failure: null,
   withSync: loadKeyboardWithSync(),
@@ -99,6 +103,9 @@ export const useKeyboard = create<KeyboardStore>((set, get) => ({
       void get().poll();
     }
   },
+  setPage(page) {
+    set({ page });
+  },
   async toggle() {
     await music(get().status?.on !== true, false);
   },
@@ -106,7 +113,7 @@ export const useKeyboard = create<KeyboardStore>((set, get) => ({
     const { status } = get();
     if (!status?.state) return;
     changedAt = Date.now();
-    for (const [key, value] of Object.entries(c)) queued.set(key === 'opt' && c.opt ? `opt ${c.opt[0]} ${c.opt[1]}` : key, { [key]: value });
+    for (const [key, value] of Object.entries(c)) queued.set(key === 'opt' && c.opt ? `opt ${c.opt[0]} ${c.opt[1]}` : key === 'eggs' && c.eggs ? `eggs ${Object.keys(c.eggs).join()}` : key, { [key]: value });
     set({ status: { ...status, state: withChange(status.state, c) } });
     void sendChanges();
   },
@@ -129,19 +136,31 @@ useLightSync.subscribe((s, prev) => {
   if ((s.stripOpen && !prev.stripOpen) || (s.customOpen && !prev.customOpen)) useKeyboard.setState({ open: false });
 });
 
-/** The chip mounts: it reads now, then at the pace of what shows. A wall with no keyboard set up reads once. Returns the cleanup. */
+let attached = 0;
+let detach: () => void = () => undefined;
+/** The chip or the Tools drawer mounts: it reads now, then at the pace of what shows. Both together share one reader. A wall with no keyboard set up reads once. Returns the cleanup. */
 export function attachKeyboard(): () => void {
+  if (attached++ === 0) detach = readOn();
+  let gone = false;
+  return () => {
+    if (gone) return;
+    gone = true;
+    if (--attached === 0) detach();
+  };
+}
+
+function readOn(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
   const next = (): void => {
-    const { open, status } = useKeyboard.getState();
+    const { open, page, status } = useKeyboard.getState();
     if (gone || status?.setUp === false) return;
-    timer = setTimeout(run, open ? CARD_POLL_MS : status?.on ? ON_POLL_MS : IDLE_POLL_MS);
+    timer = setTimeout(run, open || page ? CARD_POLL_MS : status?.on ? ON_POLL_MS : IDLE_POLL_MS);
   };
   const run = (): void => void useKeyboard.getState().poll().then(next);
   run();
   const off = useKeyboard.subscribe((s, prev) => {
-    if (s.open === prev.open) return;
+    if (s.open === prev.open && s.page === prev.page) return;
     clearTimeout(timer);
     next();
   });
@@ -149,12 +168,11 @@ export function attachKeyboard(): () => void {
     gone = true;
     clearTimeout(timer);
     off();
-    useKeyboard.setState({ open: false });
   };
 }
 
 export function resetKeyboard(): void {
   changedAt = -Infinity;
   queued = new Map();
-  useKeyboard.setState({ status: null, about: null, open: false, busy: false, failure: null, withSync: loadKeyboardWithSync() });
+  useKeyboard.setState({ status: null, about: null, open: false, page: false, busy: false, failure: null, withSync: loadKeyboardWithSync() });
 }
