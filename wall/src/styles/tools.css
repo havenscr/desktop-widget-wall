@@ -119,6 +119,10 @@
   text-align: left;
   cursor: pointer;
 }
+/* With the ninth group, Keyboard, the rail still ends inside the drawer. */
+.tools-rail:has(> .tools-tab:nth-child(9)) .tools-tab {
+  min-height: 58px;
+}
 .tools-tab:hover {
   color: var(--tx);
   background: var(--white-05);

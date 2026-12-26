@@ -1,6 +1,6 @@
 import { GROUP_KEY, useToolsStore, type ToolsFocus } from '../../tools/store';
 
-const FOCUS: readonly string[] = ['accounts', 'connections', 'keylights', 'desktoken', 'sharekey', 'stagepop', 'health', 'lights', 'display', 'location', 'vibe', 'extras'];
+const FOCUS: readonly string[] = ['accounts', 'connections', 'keylights', 'desktoken', 'sharekey', 'stagepop', 'health', 'lights', 'display', 'location', 'keyboard', 'vibe', 'extras'];
 import { mocks } from '../tauri';
 import { usePlace } from '../../settings/place';
 import { usePlaceSearch, type FoundPlace } from '../../tools/placeSearch';

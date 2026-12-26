@@ -6282,15 +6282,230 @@ button.sp-qrow:hover {
 .w-sheet.ls-sheet:has(.ls-kb) {
   height: 548px;
 }
+/* What the effect reacts to: a switch, the hit's name, its sensitivity and that as a word. */
+.kb-hit {
+  display: grid;
+  grid-template-columns: 52px 58px minmax(0, 1fr) 62px;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+}
+.kb-hit.off :is(.ls-label, .ln-track, .ls-value) {
+  opacity: 0.5;
+}
+.kb-hit input:disabled {
+  cursor: default;
+}
+.kb-hits .ls-level {
+  transition: width 0.12s linear;
+}
+/* A folded part of the card: what is picked in it, and a chevron. */
+.kb-fold {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--r-pill);
+  color: var(--dim);
+  font: 500 var(--fs-16)/1.2 var(--body);
+  cursor: pointer;
+}
+.kb-looks + .kb-fold {
+  padding-left: 0;
+}
+.kb-fold:hover {
+  color: var(--tx);
+}
 /* The option's words on the left, its switch at the right edge as in the card heads. */
 .ls-kb .ls-sw,
-.kb-looks + .ls-sw {
+:is(.kb-looks, .kb-hits) + .ls-sw {
   justify-content: space-between;
   color: var(--tx);
 }
-.kb-looks + .ls-sw {
+:is(.kb-looks, .kb-hits) + .ls-sw {
   min-height: 40px;
 }
+.kb-foot {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+.kb-foot .ls-row {
+  grid-template-columns: 92px minmax(0, 1fr) 44px;
+}
+/* Beside the two sliders: the card has no height left for a line of its own. */
+.kb-all {
+  all: unset;
+  box-sizing: border-box;
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  color: var(--dim);
+  font: 500 var(--fs-16)/1 var(--body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.kb-all:hover {
+  color: var(--tx);
+}
+/* The Keyboard page in Tools (`studio/keyboard/KeyboardPage.tsx`): every tab fits the drawer without a scroll. */
+.kb-page {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+/* On the title's line. */
+.kb-page .kb-pause {
+  position: absolute;
+  right: 0;
+  top: -32px;
+}
+/* Its ring is inside: the drawer's body cuts what is above the title. */
+.kb-page .kb-pause:focus-visible {
+  outline-offset: -3px;
+}
+.kb-page .kb-board {
+  height: 88px;
+}
+.kb-page .kb-looks {
+  padding: 0;
+}
+.kb-page .kb-looks .u-pal {
+  gap: 7px;
+}
+.kb-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--r-14);
+  border: 1px solid var(--line);
+  background: var(--white-05);
+}
+.kb-tabs button {
+  flex: 1;
+  height: 32px;
+  border-radius: var(--r-10);
+  color: var(--dim);
+  font: 600 var(--fs-16)/1 var(--body);
+  white-space: nowrap;
+}
+.kb-tabs button:hover {
+  color: var(--tx);
+}
+.kb-tabpanel,
+.kb-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.kb-tabpanel {
+  gap: 6px;
+}
+.kb-part {
+  gap: 2px;
+}
+.kb-parthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+}
+.kb-parthead .ls-sw,
+.kb-page .kb-color {
+  flex: none;
+}
+.kb-page :is(.kb-tabpanel, .kb-part) > .ls-sw {
+  justify-content: space-between;
+  min-height: 34px;
+  color: var(--tx);
+}
+.kb-page .ls-row {
+  grid-template-columns: 172px minmax(0, 1fr) 52px;
+}
+.kb-page .kb-hit {
+  min-height: 34px;
+}
+.kb-colors {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+.kb-colors label {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  color: var(--tx);
+  font: 500 var(--fs-16)/1.2 var(--body);
+  white-space: nowrap;
+}
+.kb-colors label:not(:only-child) {
+  flex: none;
+}
+.kb-color {
+  box-sizing: border-box;
+  width: 44px;
+  height: 32px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.kb-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.kb-color::-webkit-color-swatch {
+  border: 2px solid var(--white-18);
+  border-radius: var(--r-8);
+}
+.kb-egg {
+  display: grid;
+  grid-template-columns: 52px 128px 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  border-top: 1px solid var(--line);
+}
+.kb-egg.off > :not(.ln-switch) {
+  opacity: 0.5;
+}
+/* The strength slider says its name to a screen reader only: the row already names the effect. */
+.kb-egg .ls-row {
+  grid-template-columns: minmax(0, 1fr) 46px;
+}
+.kb-egg .ls-row > .ls-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.kb-eggline {
+  grid-column: 3 / 5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+  font: 400 var(--fs-16)/1.3 var(--body);
+  white-space: nowrap;
+}
+.kb-note {
+  margin: 8px 0 0;
+  color: var(--dim);
+  font: 400 var(--fs-16)/1.35 var(--body);
+}
+.kb-page button:not(.kb-pause):focus-visible,
+.kb-page input:focus-visible,
 .kb-card button:focus-visible,
 .kb-card input:focus-visible,
 .ls-kb button:focus-visible {

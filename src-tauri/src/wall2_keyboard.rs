@@ -20,7 +20,7 @@ use std::time::Duration;
 const NOT_SET_UP: &str = "not-set-up";
 const NOT_ANSWERING: &str = "not-answering";
 const REFUSED: &str = "refused";
-/// The `/about` answer is about 6 KB and `/state` about 4 KB.
+/// The `/about` answer is about 7 KB and `/state` about 8 KB.
 const MAX_ANSWER: u64 = 64 * 1024;
 /// With no new frame, the program still hears from the wall this often (it gives up after 2 s).
 const QUIET_EVERY_MS: f64 = 500.0;
@@ -231,13 +231,28 @@ pub(crate) fn shutdown() {
 
 // Section: the card
 
-/// The choices the card may change. The program checks each value; a name not listed here is never sent.
+fn id(v: &Value) -> bool {
+    v.as_str().is_some_and(|s| (1..=24).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
+}
+
+/// `#rrggbb`.
+fn color(v: &Value) -> bool {
+    v.as_str().and_then(|s| s.strip_prefix('#')).is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// The choices the card and the Tools page may change. The program checks each value; a name not listed here is never sent.
+/// `opt` is one setting of one look or effect: `[effect, setting, a switch, 0 to 100 or a color]`. `eggs` is one key effect, on or off.
 fn choice(change: &Value) -> Option<Value> {
     let m = change.as_object().filter(|m| m.len() == 1)?;
     let (key, v) = m.iter().next()?;
     let ok = match key.as_str() {
-        "look" | "palette" | "music" => v.as_str().is_some_and(|s| (1..=24).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase())),
-        "tone" | "speed" => v.as_f64().is_some_and(|n| (0.0..=100.0).contains(&n)),
+        "look" | "palette" | "music" => id(v),
+        "opt" => match v.as_array().map(Vec::as_slice) {
+            Some([effect, setting, to]) => id(effect) && id(setting) && (to.is_boolean() || to.as_f64().is_some_and(|n| (0.0..=100.0).contains(&n)) || color(to)),
+            _ => false,
+        },
+        "eggs" => v.as_object().is_some_and(|m| m.len() == 1 && m.iter().all(|(k, v)| id(&json!(k)) && v.is_boolean())),
+        "bright" | "depth" | "tone" | "speed" => v.as_f64().is_some_and(|n| (0.0..=100.0).contains(&n)),
         "eggs_on" | "paused" => v.is_boolean(),
         _ => false,
     };
@@ -255,10 +270,10 @@ pub struct KeyboardStatus {
     state: Option<Value>,
 }
 
-/// Only the parts the card draws.
+/// Only the parts the card and the Tools page draw.
 fn shape_state(v: &Value) -> Option<Value> {
     let m = v.as_object()?;
-    let keep = ["look", "palette", "music", "speed", "tone", "eggs_on", "playing", "paused", "problem", "frame"];
+    let keep = ["look", "palette", "music", "speed", "tone", "bright", "depth", "eggs_on", "eggs", "options", "playing", "paused", "problem", "frame", "hits", "hearing"];
     Some(Value::Object(m.iter().filter(|(k, _)| keep.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()))
 }
 
@@ -335,18 +350,18 @@ mod tests {
 
     #[test]
     fn the_card_changes_one_listed_choice_at_a_time() {
-        for ok in [json!({"look":"rain"}), json!({"music":"rings"}), json!({"palette":"ocean"}), json!({"tone":50}), json!({"speed":1.5}), json!({"eggs_on":false}), json!({"paused":false})] {
+        for ok in [json!({"look":"rain"}), json!({"music":"rings"}), json!({"palette":"ocean"}), json!({"tone":50}), json!({"speed":1.5}), json!({"eggs_on":false}), json!({"paused":false}), json!({"opt":["rings","snare",true]}), json!({"opt":["rings","kick_sens",70]}), json!({"opt":["rain","rest","#19C5ff"]}), json!({"eggs":{"blast":false}}), json!({"bright":0.5}), json!({"depth":0})] {
             assert_eq!(choice(&ok), Some(ok.clone()));
         }
-        for bad in [json!({}), json!([]), json!({"home":3}), json!({"look":"../x"}), json!({"look":""}), json!({"tone":"50"}), json!({"tone":101}), json!({"eggs_on":1}), json!({"look":"rain","tone":5})] {
+        for bad in [json!({}), json!([]), json!({"home":3}), json!({"look":"../x"}), json!({"look":""}), json!({"tone":"50"}), json!({"tone":101}), json!({"eggs_on":1}), json!({"look":"rain","tone":5}), json!({"opt":["rings","snare"]}), json!({"opt":["rings","snare",null]}), json!({"opt":["rings","snare","on"]}), json!({"opt":["../x","snare",true]}), json!({"opt":["rings","kick_sens",101]}), json!({"opt":"rings"}), json!({"opt":["rain","rest","#19c5f"]}), json!({"opt":["rain","rest","19c5ff0"]}), json!({"opt":["rain","rest","#19c5fg"]}), json!({"eggs":{}}), json!({"eggs":{"blast":1}}), json!({"eggs":{"../x":true}}), json!({"eggs":{"blast":true,"code":true}}), json!({"eggs":true}), json!({"bright":"1"}), json!({"play":"blast"})] {
             assert_eq!(choice(&bad), None, "{bad}");
         }
     }
 
     #[test]
     fn the_state_carries_only_what_the_card_draws() {
-        let s = shape_state(&json!({"look":"rain","frame":[[1,2,3]],"home":255,"unsaved":"C:/secret"})).unwrap();
-        assert_eq!(s, json!({"look":"rain","frame":[[1,2,3]]}));
+        let s = shape_state(&json!({"look":"rain","frame":[[1,2,3]],"hits":{"rings":[["kick","Kick",true,50]]},"hearing":{"kick":0.5},"eggs":{"blast":true},"options":{"rain":{"trail":4}},"bright":1,"depth":1,"opts":{},"home":255,"unsaved":"C:/secret"})).unwrap();
+        assert_eq!(s, json!({"look":"rain","frame":[[1,2,3]],"hits":{"rings":[["kick","Kick",true,50]]},"hearing":{"kick":0.5},"eggs":{"blast":true},"options":{"rain":{"trail":4}},"bright":1,"depth":1}));
         assert_eq!(shape_state(&json!([1])), None);
     }
 

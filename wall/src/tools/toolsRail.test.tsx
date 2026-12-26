@@ -59,12 +59,14 @@ const openAt = async (focus: ToolsFocus = null) => {
   act(() => useToolsStore.getState().openDrawer(focus));
   await flush();
 };
+/** Keyboard shows only with a light program set up; `KeyboardPage.test.tsx` has its tests. */
+const ALWAYS = GROUPS.filter((g) => g.id !== 'keyboard');
 const open = () => screen.getAllByRole('tab').filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => t.getAttribute('data-group'));
 
 it('the group list is data: every entry has an icon, a tip, a panel and one rail tab', async () => {
   await openAt();
-  expect(screen.getAllByRole('tab')).toHaveLength(GROUPS.length);
-  for (const g of GROUPS) {
+  expect(screen.getAllByRole('tab')).toHaveLength(ALWAYS.length);
+  for (const g of ALWAYS) {
     expect(g.tip.length).toBeGreaterThan(0);
     expect(document.getElementById(`tools-panel-${g.id}`)).toBeTruthy();
     expect(document.querySelector(`.tools-tab[data-group="${g.id}"] svg`)).toBeTruthy();
@@ -168,7 +170,7 @@ it('each rail entry renders a status line from the state its panel shows', async
   await openAt();
   await flush(500);
   const l = lines();
-  expect(Object.keys(l)).toEqual(GROUPS.map((g) => g.id));
+  expect(Object.keys(l)).toEqual(ALWAYS.map((g) => g.id));
   for (const text of Object.values(l)) expect(text).toBeTruthy();
   // Work is connected, Second is signed out, Spotify is not set up, YouTube is signed in.
   expect(l.accounts).toBe('1 needs sign-in');
@@ -176,7 +178,7 @@ it('each rail entry renders a status line from the state its panel shows', async
   expect(l.display).toBe('Weather on, sky on 1 page');
   expect(l.health).toMatch(/^(All fresh|\d+ need a look)$/);
   // The dot beside each line is part of the entry.
-  for (const g of GROUPS) expect(document.querySelector(`.tools-tab[data-group="${g.id}"] .tools-dot`)).toBeTruthy();
+  for (const g of ALWAYS) expect(document.querySelector(`.tools-tab[data-group="${g.id}"] .tools-dot`)).toBeTruthy();
 });
 
 it('rail lines follow the state: weather off, not paired, bridge changed, every account signed in', async () => {
@@ -229,7 +231,7 @@ it('Health drops a failing Tasks row when tasks is not set up, and still counts 
 
 it('every rail tab carries a hover tip and the panel title matches the group', async () => {
   await openAt();
-  for (const g of GROUPS) {
+  for (const g of ALWAYS) {
     expect(document.querySelector(`.tools-tab[data-group="${g.id}"]`)?.hasAttribute('data-tip')).toBe(true);
     expect(document.querySelector(`#tools-panel-${g.id} .tools-ptitle`)?.textContent).toBe(g.name);
   }
@@ -266,10 +268,10 @@ it('a status read that never answers times out to Could not check after 15 s, ne
   expect(document.querySelector('[data-rail-status="accounts"]')?.className).toContain('bad');
 });
 
-it('Vibe is the sixth group, after Location, and its list line reads back the Mountain dance level', async () => {
+it('Vibe comes after Location and Keyboard, and its list line reads back the Mountain dance level', async () => {
   localStorage.clear();
   resetVibeStore();
-  expect(GROUPS.map((g) => g.id)).toEqual(['accounts', 'connections', 'health', 'lights', 'display', 'location', 'vibe', 'extras']);
+  expect(GROUPS.map((g) => g.id)).toEqual(['accounts', 'connections', 'health', 'lights', 'display', 'location', 'keyboard', 'vibe', 'extras']);
   expect(groupOf('vibe')).toBe('vibe');
   await openAt('vibe');
   expect(open()).toEqual(['vibe']);

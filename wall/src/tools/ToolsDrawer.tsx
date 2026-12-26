@@ -1,4 +1,4 @@
-import { IconBulb, IconHeartbeat, IconPlugConnected, IconMapPin, IconMusic, IconPalette, IconRefresh, IconShieldHalf, IconUserCircle, IconX, type Icon } from '@tabler/icons-react';
+import { IconBulb, IconHeartbeat, IconKeyboard, IconPlugConnected, IconMapPin, IconMusic, IconPalette, IconRefresh, IconShieldHalf, IconUserCircle, IconX, type Icon } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { invoke } from '../bridge/tauri';
 import { formatBuild, type BuildInfo } from '../clock/format';
@@ -28,6 +28,8 @@ import { KeyLights } from './KeyLights';
 import { ConnectionsPanel } from './ConnectionsPanel';
 import { readText, readUnmountedSources, retrySource, SOURCE_NAMES, useSources, type SourceId, type SourceRow } from './sources';
 import { useKeyLights } from '../studio/store';
+import { KeyboardPage } from '../studio/keyboard/KeyboardPage';
+import { attachKeyboard, useKeyboard } from '../studio/keyboard/store';
 import { anySignInWaiting, GROUP_KEY, useRailStatus, useToolsStore, type ToolsFocus } from './store';
 import { overlayOwnsPointer } from '../ribbon/DrawerScrim';
 
@@ -215,6 +217,8 @@ function BuildStamp() {
 /** The groups' panels. Each stays mounted while the drawer is open (only the open one is shown), so every read, sign-in wait and rail line keeps running. */
 interface PanelProps {
   ringed: (section: ToolsFocus) => boolean;
+  /** This group is the open one. */
+  shown: boolean;
 }
 
 function AccountsPanel({ ringed }: PanelProps) {
@@ -301,6 +305,7 @@ export const GROUPS: readonly ToolsGroup[] = [
   { id: 'lights', name: 'Lights and home', icon: IconBulb, tip: 'Key lights, Light sync, the home app token, the share key, the stage pop-out and the place names', sections: ['keylights', 'desktoken', 'sharekey', 'stagepop'], Panel: LightsPanel },
   { id: 'display', name: 'Display', icon: IconPalette, tip: 'Weather in the scene, the animated sky and the video look', sections: [], Panel: DisplayPanel },
   { id: 'location', name: 'Location', icon: IconMapPin, tip: 'The place weather, sunrise and sunset and the sky follow', sections: [], Panel: LocationPanel },
+  { id: 'keyboard', name: 'Keyboard', icon: IconKeyboard, tip: 'Every setting of the keyboard lights: looks, colors, music, key effects and brightness', sections: [], Panel: KeyboardPage },
   { id: 'vibe', name: 'Vibe', icon: IconMusic, tip: 'How the picture and the mountain lines react to the music: Auto vibe, Drop Glitch, Calm cap, Mountain dance, Tape Grain and Aurora', sections: [], Panel: VibeToolsPanel },
   { id: 'extras', name: 'Unofficial extras', icon: IconShieldHalf, tip: 'Four extras that use a service in a way its terms do not allow: Spotify public page reads, YouTube as sound only, YouTube Music search and YouTube Music Discover', sections: [], Panel: ExtrasPanel },
 ];
@@ -355,7 +360,12 @@ function Drawer() {
     return () => clearTimeout(id);
   }, []);
   // A link opens the group it names; otherwise the group this viewer had open last.
-  const [group, setGroup] = useState<ToolsGroup['id']>(() => groupOf(focus) ?? rememberedGroup() ?? GROUPS[0].id);
+  const [wanted, setGroup] = useState<ToolsGroup['id']>(() => groupOf(focus) ?? rememberedGroup() ?? GROUPS[0].id);
+  // Keyboard shows only with a light program set up. Before the first answer it shows when it is the group to open, so the drawer does not jump.
+  const keyboard = useKeyboard((s) => s.status?.setUp);
+  useEffect(() => attachKeyboard(), []);
+  const groups = useMemo(() => GROUPS.filter((g) => g.id !== 'keyboard' || (keyboard ?? wanted === 'keyboard')), [keyboard, wanted]);
+  const group = groups.some((g) => g.id === wanted) ? wanted : groups[0].id;
   useEffect(() => {
     const g = groupOf(focus);
     if (g) setGroup(g);
@@ -366,7 +376,7 @@ function Drawer() {
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
     if (!step) return;
     e.preventDefault();
-    const next = GROUPS[(i + step + GROUPS.length) % GROUPS.length];
+    const next = groups[(i + step + groups.length) % groups.length];
     setGroup(next.id);
     tabs.current[next.id]?.focus();
   };
@@ -418,7 +428,7 @@ function Drawer() {
       </div>
       <div className="tools-body">
         <div className="tools-rail" role="tablist" aria-label="Tools groups" aria-orientation="vertical">
-          {GROUPS.map((g, i) => {
+          {groups.map((g, i) => {
             const st = rail[g.id] ?? (stale ? { text: 'Could not check', tone: 'warn' as const } : { text: 'Checking', tone: 'none' as const });
             const Ico = g.icon;
             return (
@@ -451,10 +461,10 @@ function Drawer() {
             );
           })}
         </div>
-        {GROUPS.map((g) => (
+        {groups.map((g) => (
           <div key={g.id} className="tools-panel" role="tabpanel" id={`tools-panel-${g.id}`} aria-labelledby={`tools-tab-${g.id}`} hidden={group !== g.id}>
             <div className="tools-k tools-ptitle">{g.name}</div>
-            <g.Panel ringed={ringed} />
+            <g.Panel ringed={ringed} shown={group === g.id} />
           </div>
         ))}
       </div>
